@@ -1,4 +1,4 @@
-/* Flat, crisp WeChat-inspired UI with Tiffany Blue (#0ABAB5 / #81D8D0) accents & black-line icons */
+/* Flat, crisp WeChat-inspired UI: Tiffany Blue (#0ABAB5 / #81D8D0) + Orange Recs (#F97316) + Black-line SVGs */
 :root {
   --bg: #ededed;
   --header-bg: #ededed;
@@ -8,7 +8,6 @@
   --border: #e5e5e5;
   --divider: #ededed;
   --text: #191919;
-  --text-secondary: #576b95;
   --muted: #888888;
   --muted-light: #b2b2b2;
   --icon: #191919;
@@ -17,6 +16,10 @@
   --primary-dark: #07908c;
   --primary-soft: #eaf9f8;
   --primary-border: #b8ebe7;
+  --rec-orange: #f97316;       /* Distinct Warm Orange for Recommended Slots */
+  --rec-orange-dark: #c2410c;
+  --rec-orange-soft: #fff7ed;
+  --rec-orange-border: #fed7aa;
   --warn-bg: #fdfaf2;
   --warn-border: #f0dfb4;
   --warn-text: #8a6116;
@@ -34,7 +37,6 @@
   --border: #2c2c2c;
   --divider: #262626;
   --text: #e5e5e5;
-  --text-secondary: #81d8d0;
   --muted: #8a8a8a;
   --muted-light: #666666;
   --icon: #e5e5e5;
@@ -43,6 +45,10 @@
   --primary-dark: #81d8d0;
   --primary-soft: rgba(129, 216, 208, 0.12);
   --primary-border: rgba(129, 216, 208, 0.28);
+  --rec-orange: #fb923c;
+  --rec-orange-dark: #fdba74;
+  --rec-orange-soft: rgba(249, 115, 22, 0.14);
+  --rec-orange-border: rgba(249, 115, 22, 0.35);
   --warn-bg: rgba(217, 155, 38, 0.12);
   --warn-border: rgba(217, 155, 38, 0.3);
   --warn-text: #eab65c;
@@ -67,7 +73,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Inline SVG Icon Utility */
+/* Uniform Black-Line SVG Icon Utility */
 .ic {
   display: inline-flex;
   align-items: center;
@@ -93,20 +99,16 @@ body {
 }
 
 .ic-lg svg {
-  width: 22px;
-  height: 22px;
+  width: 21px;
+  height: 21px;
   stroke-width: 1.55;
 }
 
-.ic-tiffany {
-  color: var(--primary);
-}
+.ic-tiffany { color: var(--primary); }
+.ic-orange { color: var(--rec-orange); }
+.ic-muted { color: var(--muted); }
 
-.ic-muted {
-  color: var(--muted);
-}
-
-/* WeChat-Style Flat Sticky Top Navigation Bar */
+/* Flat Sticky Top Navigation Bar */
 .topbar {
   position: sticky;
   top: 0;
@@ -129,7 +131,7 @@ body {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 12px;
   color: var(--muted);
   min-width: 0;
@@ -149,14 +151,13 @@ body {
   font-size: 16px;
   font-weight: 600;
   text-align: center;
-  letter-spacing: 0.01em;
 }
 
 .topbar-right {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .icon-btn {
@@ -176,16 +177,16 @@ body {
   background: rgba(0, 0, 0, 0.06);
 }
 
-/* Main Container — Clean Flat Layout */
+/* Main Container */
 .container {
   max-width: 780px;
   margin: 0 auto;
-  padding: 0 0 82px;
+  padding: 0 0 84px;
 }
 
 @media (min-width: 780px) {
   .container {
-    padding: 12px 16px 86px;
+    padding: 12px 16px 88px;
   }
 }
 
@@ -246,7 +247,7 @@ body {
 }
 
 .kpi-cell {
-  padding: 11px 8px;
+  padding: 11px 6px;
   text-align: center;
   position: relative;
 }
@@ -262,19 +263,15 @@ body {
 }
 
 .kpi-val {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 
-.kpi-val.is-tiffany {
-  color: var(--primary);
-}
-
-.kpi-val.is-danger {
-  color: var(--danger-text);
-}
+.kpi-val.is-tiffany { color: var(--primary); }
+.kpi-val.is-orange { color: var(--rec-orange); }
+.kpi-val.is-danger { color: var(--danger-text); }
 
 .kpi-lbl {
   font-size: 11px;
@@ -282,11 +279,12 @@ body {
   margin-top: 2px;
 }
 
-/* Section Labels (WeChat Settings Style) */
+/* Section Labels */
 .section-label {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   padding: 10px 14px 6px;
   font-size: 12px;
   color: var(--muted);
@@ -298,7 +296,13 @@ body {
   }
 }
 
-/* Flat Grouped Panel (No Heavy Shadows, Sharp Hairlines) */
+.label-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Flat Grouped Panels */
 .panel {
   background: var(--card);
   border-top: 0.5px solid var(--border);
@@ -317,26 +321,8 @@ body {
   padding: 14px 16px;
 }
 
-.panel-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  border-bottom: 0.5px solid var(--divider);
-}
-
-.panel-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
 .panel-sub {
-  margin: 3px 0 0;
+  margin: 0 0 10px;
   font-size: 12px;
   color: var(--muted);
 }
@@ -355,7 +341,7 @@ body {
   white-space: nowrap;
 }
 
-/* Flat Notice / Alert Strip */
+/* Notice Strip */
 .notice {
   margin: 0 0 8px;
   padding: 10px 16px;
@@ -393,7 +379,76 @@ body {
   color: var(--primary-dark);
 }
 
-/* Flat Segmented Preset Bar */
+/* Semester Progress Bar */
+.progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--primary);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.week-plan-list {
+  border-top: 0.5px solid var(--divider);
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.week-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 0.5px solid var(--divider);
+  font-size: 12.5px;
+}
+
+.week-row:first-child { border-top: none; }
+
+.week-row.is-current {
+  background: var(--primary-soft);
+}
+
+.week-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: flex-end;
+}
+
+.date-chip {
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  color: var(--text);
+}
+
+.week-row.is-current .date-chip {
+  background: var(--rec-orange-soft);
+  border-color: var(--rec-orange-border);
+  color: var(--rec-orange-dark);
+}
+
+/* Preset Pills */
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -421,7 +476,6 @@ body {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .preset-btn.active {
@@ -434,7 +488,64 @@ body {
   color: #ffffff;
 }
 
-/* Sliders (Flat WeChat Cell Style) */
+/* Weekday Toggle Pills (Mon-Sun) */
+.weekday-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.day-pill {
+  height: 36px;
+  border-radius: 6px;
+  border: 0.5px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.day-pill.allowed {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary-dark);
+  font-weight: 600;
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.tag-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--danger-bg);
+  border: 0.5px solid var(--danger-border);
+  color: var(--danger-text);
+}
+
+.tag-remove {
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* Sliders */
 .slider-list {
   display: grid;
   grid-template-columns: 1fr;
@@ -471,7 +582,6 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--text);
 }
 
 .slider-val {
@@ -521,7 +631,7 @@ input[type="range"]::-moz-range-thumb {
   border: 2px solid var(--primary);
 }
 
-/* WeChat-style Toggle Switch Row */
+/* WeChat-style Toggle Switch */
 .cell-row {
   display: flex;
   justify-content: space-between;
@@ -531,9 +641,7 @@ input[type="range"]::-moz-range-thumb {
   border-top: 0.5px solid var(--divider);
 }
 
-.cell-row:first-child {
-  border-top: none;
-}
+.cell-row:first-child { border-top: none; }
 
 .wx-switch {
   position: relative;
@@ -594,7 +702,7 @@ input[type="range"]::-moz-range-thumb {
   vertical-align: middle;
 }
 
-/* WeChat List-Style Recommendations */
+/* Recommendations List (Orange Accent for Clear Distinction from Tiffany Blue Rain) */
 .rec-list {
   background: var(--card);
   border-top: 0.5px solid var(--border);
@@ -617,9 +725,7 @@ input[type="range"]::-moz-range-thumb {
   gap: 8px;
 }
 
-.rec-item:first-child {
-  border-top: none;
-}
+.rec-item:first-child { border-top: none; }
 
 .rec-top {
   display: flex;
@@ -635,14 +741,14 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .rec-rank {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 6px;
-  background: var(--primary-soft);
-  border: 0.5px solid var(--primary-border);
-  color: var(--primary-dark);
+  background: var(--rec-orange-soft);
+  border: 0.5px solid var(--rec-orange-border);
+  color: var(--rec-orange-dark);
   font-weight: 700;
-  font-size: 14px;
+  font-size: 13px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -659,6 +765,18 @@ input[type="range"]::-moz-range-thumb {
   font-size: 12px;
   color: var(--muted);
   margin-top: 1px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.manual-badge {
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--rec-orange-soft);
+  color: var(--rec-orange-dark);
+  border: 0.5px solid var(--rec-orange-border);
 }
 
 .rec-score {
@@ -669,7 +787,7 @@ input[type="range"]::-moz-range-thumb {
 .score-num {
   font-size: 19px;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--rec-orange);
   font-variant-numeric: tabular-nums;
 }
 
@@ -696,8 +814,8 @@ input[type="range"]::-moz-range-thumb {
 .note-line {
   font-size: 12.5px;
   color: var(--text);
-  background: var(--primary-soft);
-  border-left: 2.5px solid var(--primary);
+  background: var(--rec-orange-soft);
+  border-left: 2.5px solid var(--rec-orange);
   padding: 6px 10px;
   border-radius: 0 4px 4px 0;
 }
@@ -710,19 +828,27 @@ input[type="range"]::-moz-range-thumb {
   gap: 5px;
 }
 
+.rec-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .chip {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--muted);
   background: var(--surface);
   border: 0.5px solid var(--border);
   border-radius: 4px;
-  padding: 2px 7px;
+  padding: 2px 6px;
 }
 
 /* Flat Buttons & Form Fields */
@@ -738,20 +864,21 @@ input[type="range"]::-moz-range-thumb {
   font-weight: 500;
   cursor: pointer;
   border: 0.5px solid transparent;
-  transition: opacity 0.12s;
 }
 
-.btn:active {
-  opacity: 0.78;
-}
+.btn:active { opacity: 0.78; }
 
 .btn-primary {
   background: var(--primary);
   color: #ffffff;
 }
 
-.btn-primary .ic {
-  color: #ffffff;
+.btn-primary .ic { color: #ffffff; }
+
+.btn-orange {
+  background: var(--rec-orange-soft);
+  border-color: var(--rec-orange-border);
+  color: var(--rec-orange-dark);
 }
 
 .btn-secondary {
@@ -760,10 +887,11 @@ input[type="range"]::-moz-range-thumb {
   color: var(--text);
 }
 
-.btn-sm {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 12px;
+.btn-xs {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  border-radius: 4px;
 }
 
 .btn-row {
@@ -810,20 +938,18 @@ input[type="range"]::-moz-range-thumb {
   background: var(--card);
 }
 
-/* List Rows (Diagnostics & Schedule) */
+/* List Rows */
 .list-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding: 12px 16px;
+  padding: 11px 16px;
   border-top: 0.5px solid var(--divider);
   font-size: 13px;
 }
 
-.list-row:first-child {
-  border-top: none;
-}
+.list-row:first-child { border-top: none; }
 
 .row-title {
   font-weight: 500;
@@ -836,6 +962,13 @@ input[type="range"]::-moz-range-thumb {
   margin-top: 2px;
 }
 
+.diag-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .status-ok {
   color: var(--primary);
   font-weight: 600;
@@ -845,8 +978,9 @@ input[type="range"]::-moz-range-thumb {
 
 .status-block {
   color: var(--danger-text);
-  font-size: 12px;
+  font-size: 11.5px;
   text-align: right;
+  max-width: 190px;
 }
 
 .del-btn {
@@ -859,11 +993,9 @@ input[type="range"]::-moz-range-thumb {
   align-items: center;
 }
 
-.del-btn:hover {
-  color: var(--danger-text);
-}
+.del-btn:hover { color: var(--danger-text); }
 
-/* WeChat-Style Flat Bottom Tab Bar */
+/* 4-Tab WeChat-Style Flat Bottom Navigation */
 .bottom-nav {
   position: fixed;
   bottom: 0;
@@ -879,7 +1011,7 @@ input[type="range"]::-moz-range-thumb {
   max-width: 780px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
 }
 
 .nav-btn {
@@ -895,19 +1027,13 @@ input[type="range"]::-moz-range-thumb {
   padding: 3px 0;
 }
 
-.nav-btn .ic {
-  color: var(--icon);
-}
+.nav-btn .ic { color: var(--icon); }
 
 .nav-btn.active {
   color: var(--primary);
   font-weight: 600;
 }
 
-.nav-btn.active .ic {
-  color: var(--primary);
-}
+.nav-btn.active .ic { color: var(--primary); }
 
-.hidden {
-  display: none !important;
-}
+.hidden { display: none !important; }

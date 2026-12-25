@@ -1,13 +1,14 @@
 /**
- * 校园跑智能规划助手 · WeChat Flat Minimalist + Tiffany Blue Web/PWA Edition
- * 零外部 CDN 依赖；全套极简黑线 SVG 图标；支持和风天气 v1/v7、本地缓存与自定义极端天气滑块。
+ * 校园跑智能规划助手 · 4-Tab WeChat Flat + Tiffany Blue + Orange Recs + Semester & Weekly Engine
+ * 零外部 CDN 依赖；支持整学期课程导入、学期总次数宏观排期、周/日排除、和风天气细排与手动自选。
  */
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'campus_run_web_state_v1';
+  const STORAGE_KEY = 'campus_run_web_state_v2';
   const WEATHER_CACHE_PREFIX = 'campus_run_qw_cache_';
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // 周一 ~ 周日
   const SEVERE_CODES = new Set(['302', '303', '304', '310', '311', '312', '313', '316', '317', '318', '403', '507', '508']);
   const SEVERE_KEYWORDS = ['雷', '冰雹', '暴雨', '冻雨', '暴雪', '沙尘暴', '台风', '龙卷'];
 
@@ -28,7 +29,8 @@
     wind: '<span class="ic ic-sm ic-muted"><svg viewBox="0 0 24 24"><path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2 2 0 1 1-2 2"/></svg></span>',
     alert: '<span class="ic ic-sm" style="color:currentColor;margin-top:1px;"><svg viewBox="0 0 24 24"><path d="M10.3 3.9L2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4.5"/><path d="M12 17h.01"/></svg></span>',
     trash: '<span class="ic ic-sm" style="color:currentColor;"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l1 13h9l1-13"/></svg></span>',
-    pin: '<span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span>'
+    pin: '<span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span>',
+    check: '<span class="ic ic-sm" style="color:currentColor;"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span>'
   };
 
   const CITIES = [
@@ -62,16 +64,45 @@
   };
 
   const TAB_TITLES = {
-    plan: '校园跑规划',
-    schedule: '课表与规则',
+    plan: '跑步安排',
+    prefs: '规则与偏好设置',
+    schedule: '整学期课表',
     settings: '天气设置'
   };
+
+  // ==================== Helpers ====================
+  const pad2 = (n) => (n < 10 ? '0' + n : String(n));
+  const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+  const fmtDate = (ms) => { const d = new Date(ms); return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${WEEKDAYS[d.getDay()]}`; };
+  const fmtShortDate = (ms) => { const d = new Date(ms); return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}(${WEEKDAYS[d.getDay()]})`; };
+  const fmtRange = (s, e) => { const a = new Date(s), b = new Date(e); return `${pad2(a.getHours())}:${pad2(a.getMinutes())}-${pad2(b.getHours())}:${pad2(b.getMinutes())}`; };
+  const $ = (id) => document.getElementById(id);
+
+  function dateStrToLocalMs(str) {
+    const m = String(str || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return NaN;
+    return new Date(+m[1], +m[2] - 1, +m[3], 0, 0, 0, 0).getTime();
+  }
+
+  function defaultSemesterDates() {
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    // Start on Monday of current week, end 16 weeks later (Sunday)
+    const day = now.getDay();
+    const diffToMon = day === 0 ? -6 : 1 - day;
+    const start = new Date(now.getTime() + diffToMon * 86400000);
+    const end = new Date(start.getTime() + (16 * 7 - 1) * 86400000);
+    return { startStr: dayKey(start.getTime()), endStr: dayKey(end.getTime()) };
+  }
+
+  const defSem = defaultSemesterDates();
 
   const state = {
     activeTab: 'plan',
     activePreset: 'comfort',
-    slidersExpanded: true,
-    diagExpanded: false,
+    diagExpanded: true,
+    semesterExpanded: false,
+    schedFilter: 'upcoming',
     weatherMode: 'mock',
     scenarioIdx: 0,
     cityIndex: 0,
@@ -82,6 +113,17 @@
     qwKey: '',
     qwJwt: '',
     weatherSourceLabel: '',
+    // Semester macro config
+    semesterStart: defSem.startStr,
+    semesterEnd: defSem.endStr,
+    semesterTotalRuns: 36,
+    semesterCompletedRuns: 0,
+    autoWeekCount: true,
+    // Weekday & specific date preferences
+    allowedWeekdays: [1, 2, 3, 4, 5, 6, 0], // Mon..Sun
+    excludedDates: [], // ['YYYY-MM-DD', ...]
+    // Manual self-selected slot startMs values (empty = use auto recommendation)
+    manualSelectedStarts: [],
     tolerance: Object.assign({}, PRESETS.comfort),
     rules: {
       validStartHour: 6,
@@ -94,15 +136,9 @@
     },
     events: [],
     weather: [],
-    lastPlan: null
+    lastPlan: null,
+    lastMacro: null
   };
-
-  // ==================== Helpers ====================
-  const pad2 = (n) => (n < 10 ? '0' + n : String(n));
-  const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
-  const fmtDate = (ms) => { const d = new Date(ms); return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${WEEKDAYS[d.getDay()]}`; };
-  const fmtRange = (s, e) => { const a = new Date(s), b = new Date(e); return `${pad2(a.getHours())}:${pad2(a.getMinutes())}-${pad2(b.getHours())}:${pad2(b.getMinutes())}`; };
-  const $ = (id) => document.getElementById(id);
 
   function parseIsoSafe(isoStr) {
     const m = String(isoStr || '').trim().match(
@@ -145,6 +181,14 @@
         qwHost: state.qwHost,
         qwKey: state.qwKey,
         qwJwt: state.qwJwt,
+        semesterStart: state.semesterStart,
+        semesterEnd: state.semesterEnd,
+        semesterTotalRuns: state.semesterTotalRuns,
+        semesterCompletedRuns: state.semesterCompletedRuns,
+        autoWeekCount: state.autoWeekCount,
+        allowedWeekdays: state.allowedWeekdays,
+        excludedDates: state.excludedDates,
+        manualSelectedStarts: state.manualSelectedStarts,
         tolerance: state.tolerance,
         rules: state.rules,
         events: state.events
@@ -160,40 +204,67 @@
       const saved = JSON.parse(raw);
       if (saved.tolerance) state.tolerance = Object.assign({}, PRESETS.comfort, saved.tolerance);
       if (saved.rules) state.rules = Object.assign({}, state.rules, saved.rules);
-      ['activePreset', 'weatherMode', 'scenarioIdx', 'cityIndex', 'cityName', 'lat', 'lon', 'qwHost', 'qwKey', 'qwJwt'].forEach((k) => {
+      [
+        'activePreset', 'weatherMode', 'scenarioIdx', 'cityIndex', 'cityName', 'lat', 'lon',
+        'qwHost', 'qwKey', 'qwJwt', 'semesterStart', 'semesterEnd', 'semesterTotalRuns',
+        'semesterCompletedRuns', 'autoWeekCount'
+      ].forEach((k) => {
         if (saved[k] !== undefined) state[k] = saved[k];
       });
+      if (Array.isArray(saved.allowedWeekdays)) state.allowedWeekdays = saved.allowedWeekdays;
+      if (Array.isArray(saved.excludedDates)) state.excludedDates = saved.excludedDates;
+      if (Array.isArray(saved.manualSelectedStarts)) state.manualSelectedStarts = saved.manualSelectedStarts;
       if (Array.isArray(saved.events) && saved.events.length) state.events = saved.events;
     } catch (_) { /* ignore */ }
   }
 
-  // ==================== Schedule Generation & Parsers ====================
-  function generateSampleSchedule(baseDate) {
-    const base = baseDate ? new Date(baseDate) : new Date();
-    base.setHours(0, 0, 0, 0);
-    const tpl = [
-      [0, 8, 0, 9, 40, '高等数学(下)', '教三-201'],
-      [0, 10, 0, 11, 40, '数据结构与算法', '信息楼-305'],
-      [0, 14, 0, 16, 30, 'Python程序设计实验', '实验楼B-402'],
-      [0, 19, 0, 20, 40, '大学英语视听说', '外语楼-108'],
-      [1, 10, 0, 11, 40, '计算机网络', '教二-104'],
-      [1, 14, 0, 15, 40, '概率论与数理统计', '教一-302'],
-      [1, 18, 30, 20, 0, '社团例会 / 项目组讨论', '活动中心-203'],
-      [2, 8, 0, 9, 40, '操作系统原理', '教三-401'],
-      [2, 10, 0, 11, 40, '软件工程导论', '信息楼-202'],
-      [2, 14, 0, 15, 40, '形势与政策', '大礼堂'],
-      [2, 16, 0, 17, 40, '数据库系统概论', '教二-306']
+  // ==================== Full-Semester Schedule Generator & Parsers ====================
+  function generateSampleSemesterSchedule() {
+    const startMs = dateStrToLocalMs(state.semesterStart);
+    const endMs = dateStrToLocalMs(state.semesterEnd);
+    const baseMs = isNaN(startMs) ? dateStrToLocalMs(defSem.startStr) : startMs;
+    const limitMs = isNaN(endMs) || endMs < baseMs ? baseMs + (16 * 7 - 1) * 86400000 : endMs;
+
+    // Weekly recurring university classes: [weekday(1=Mon..0=Sun), sh, sm, eh, em, title, location]
+    const weeklyTpl = [
+      [1, 8, 0, 9, 40, '高等数学(下)', '教三-201'],
+      [1, 10, 0, 11, 40, '数据结构与算法', '信息楼-305'],
+      [1, 14, 0, 16, 30, 'Python程序设计实验', '实验楼B-402'],
+      [2, 10, 0, 11, 40, '计算机网络', '教二-104'],
+      [2, 18, 30, 20, 0, '社团例会 / 项目组讨论', '活动中心-203'],
+      [3, 8, 0, 9, 40, '高等数学(下)', '教三-201'],
+      [3, 14, 0, 15, 40, '概率论与数理统计', '教一-302'],
+      [3, 19, 0, 20, 40, '大学英语视听说', '外语楼-108'],
+      [4, 8, 0, 9, 40, '操作系统原理', '教三-401'],
+      [4, 14, 0, 15, 40, '形势与政策', '大礼堂'],
+      [5, 8, 0, 9, 40, '数据结构与算法', '信息楼-305'],
+      [5, 10, 0, 11, 40, '软件工程导论', '信息楼-202'],
+      [5, 14, 0, 16, 30, '数据库系统实验', '实验楼A-306']
     ];
-    return tpl.map(([off, sh, sm, eh, em, title, location]) => {
-      const s = new Date(base.getTime() + off * 86400000); s.setHours(sh, sm, 0, 0);
-      const e = new Date(base.getTime() + off * 86400000); e.setHours(eh, em, 0, 0);
-      return { title, location, startMs: s.getTime(), endMs: e.getTime() };
-    });
+
+    const events = [];
+    const cur = new Date(baseMs);
+    while (cur.getTime() <= limitMs) {
+      const wd = cur.getDay();
+      for (const [tWd, sh, sm, eh, em, title, location] of weeklyTpl) {
+        if (wd === tWd) {
+          const s = new Date(cur.getTime()); s.setHours(sh, sm, 0, 0);
+          const e = new Date(cur.getTime()); e.setHours(eh, em, 0, 0);
+          events.push({ title, location, startMs: s.getTime(), endMs: e.getTime() });
+        }
+      }
+      cur.setDate(cur.getDate() + 1);
+    }
+    events.sort((a, b) => a.startMs - b.startMs);
+    return events;
   }
 
-  function parseIcsText(icsText, windowStartMs, windowEndMs) {
+  function parseIcsTextFullSemester(icsText) {
+    const semStartMs = dateStrToLocalMs(state.semesterStart) - 14 * 86400000;
+    const semEndMs = dateStrToLocalMs(state.semesterEnd) + 30 * 86400000;
     const unfolded = String(icsText || '').replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
     const lines = unfolded.split(/\r?\n/);
+
     const parseDt = (v) => {
       const m = v.trim().match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
       if (!m) return null;
@@ -201,6 +272,7 @@
         ? Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0))
         : new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
     };
+
     const events = [];
     let cur = null;
     for (const line of lines) {
@@ -212,17 +284,18 @@
           if (cur.rrule.toUpperCase().includes('FREQ=WEEKLY')) {
             const ivM = cur.rrule.match(/INTERVAL=(\d+)/i);
             const interval = ivM ? Number(ivM[1]) : 1;
+            const countM = cur.rrule.match(/COUNT=(\d+)/i);
+            const maxOcc = countM ? Number(countM[1]) : 24;
             const untilM = cur.rrule.match(/UNTIL=([0-9TZ]+)/i);
-            const limitEnd = Math.min(untilM ? parseDt(untilM[1]) || windowEndMs : windowEndMs, windowEndMs);
+            const limitEnd = untilM ? parseDt(untilM[1]) || semEndMs : semEndMs;
             let t = cur.s, occ = 0;
-            while (t <= limitEnd && occ < 52) {
-              if (t + dur >= windowStartMs && t <= windowEndMs) {
-                events.push({ title: cur.title, location: cur.location, startMs: t, endMs: t + dur });
-              }
+            while (t <= limitEnd && occ < maxOcc) {
+              events.push({ title: cur.title, location: cur.location, startMs: t, endMs: t + dur });
               t += interval * 7 * 86400000;
               occ++;
             }
-          } else if (e >= windowStartMs && cur.s <= windowEndMs) {
+          } else {
+            // Keep all single events imported from the semester .ics
             events.push({ title: cur.title, location: cur.location, startMs: cur.s, endMs: e });
           }
         }
@@ -240,7 +313,9 @@
       else if (k.startsWith('DTEND')) cur.e = parseDt(v);
       else if (k === 'RRULE') cur.rrule = v;
     }
-    return events.sort((a, b) => a.startMs - b.startMs);
+    // Filter out extreme outliers while preserving full semester range
+    events.sort((a, b) => a.startMs - b.startMs);
+    return events.filter((ev) => ev.endMs >= Math.min(semStartMs, events[0] ? events[0].startMs : 0));
   }
 
   function parseCsvText(csvText) {
@@ -472,14 +547,123 @@
     return { weather, label };
   }
 
-  // ==================== Core Planning & Scoring Engine ====================
+  // ==================== Tier 1: Full-Semester Macro Planner ====================
+  function isDayAllowed(dateMs) {
+    const d = new Date(dateMs);
+    if (!state.allowedWeekdays.includes(d.getDay())) return false;
+    if (state.excludedDates.includes(dayKey(dateMs))) return false;
+    return true;
+  }
+
+  function computeSemesterMacroPlan() {
+    const semStartMs = dateStrToLocalMs(state.semesterStart);
+    const semEndMs = dateStrToLocalMs(state.semesterEnd);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayMs = today.getTime();
+
+    if (isNaN(semStartMs) || isNaN(semEndMs) || semEndMs < semStartMs) {
+      return { weeks: [], remainingRuns: 0, currentWeekSuggestedCount: state.rules.targetRuns };
+    }
+
+    // Pre-aggregate daily busy minutes across the entire semester for fast lookup
+    const busyMinsByDay = {};
+    for (const ev of state.events) {
+      const dk = dayKey(ev.startMs);
+      const mins = Math.max(0, (ev.endMs - ev.startMs) / 60000);
+      busyMinsByDay[dk] = (busyMinsByDay[dk] || 0) + mins;
+    }
+
+    // Build calendar weeks starting from semStartMs
+    const weeks = [];
+    let wStart = semStartMs;
+    let weekNo = 1;
+    while (wStart <= semEndMs && weekNo <= 30) {
+      const wEnd = Math.min(semEndMs, wStart + 6 * 86400000);
+      const isPast = wEnd < todayMs;
+      const isCurrent = todayMs >= wStart && todayMs <= wEnd;
+      const availDays = [];
+      for (let d = Math.max(wStart, isPast ? wStart : todayMs); d <= wEnd; d += 86400000) {
+        if (isDayAllowed(d)) {
+          const dk = dayKey(d);
+          availDays.push({ ms: d, busyMins: busyMinsByDay[dk] || 0 });
+        }
+      }
+      weeks.push({
+        weekNo,
+        startMs: wStart,
+        endMs: wEnd,
+        isPast,
+        isCurrent,
+        availDays,
+        plannedCount: 0,
+        suggestedDates: []
+      });
+      wStart += 7 * 86400000;
+      weekNo++;
+    }
+
+    const remainingRuns = Math.max(0, Number(state.semesterTotalRuns) - Number(state.semesterCompletedRuns));
+    const activeWeeks = weeks.filter((w) => !w.isPast && w.availDays.length > 0);
+
+    // Distribute remainingRuns evenly across active weeks, respecting each week's available day capacity
+    let toAssign = remainingRuns;
+    let guard = 0;
+    while (toAssign > 0 && activeWeeks.length > 0 && guard < 200) {
+      let assignedInPass = false;
+      for (const wk of activeWeeks) {
+        if (toAssign <= 0) break;
+        if (wk.plannedCount < wk.availDays.length) {
+          wk.plannedCount += 1;
+          toAssign -= 1;
+          assignedInPass = true;
+        }
+      }
+      if (!assignedInPass) break;
+      guard++;
+    }
+
+    // Pick rough suggested dates inside each week: prefer light-class days and spread non-adjacent days
+    for (const wk of activeWeeks) {
+      if (wk.plannedCount <= 0) continue;
+      const sortedByFree = wk.availDays.slice().sort((a, b) => a.busyMins - b.busyMins || a.ms - b.ms);
+      const picked = [];
+      // Pass 1: try to pick non-consecutive days with lightest classes
+      for (const cand of sortedByFree) {
+        if (picked.length >= wk.plannedCount) break;
+        if (picked.some((p) => Math.abs(cand.ms - p.ms) < 2 * 86400000)) continue;
+        picked.push(cand);
+      }
+      // Pass 2: fill remaining if needed
+      for (const cand of sortedByFree) {
+        if (picked.length >= wk.plannedCount) break;
+        if (picked.some((p) => p.ms === cand.ms)) continue;
+        picked.push(cand);
+      }
+      picked.sort((a, b) => a.ms - b.ms);
+      wk.suggestedDates = picked.map((p) => fmtShortDate(p.ms));
+    }
+
+    const curWeek = activeWeeks.find((w) => w.isCurrent) || activeWeeks[0];
+    const currentWeekSuggestedCount = curWeek ? curWeek.plannedCount : 0;
+
+    return { weeks, remainingRuns, currentWeekSuggestedCount };
+  }
+
+  // ==================== Tier 2: Weekly Weather Micro-Planner + Self-Pick ====================
   function isSevere(w) {
     return SEVERE_CODES.has(String(w.conditionCode)) || SEVERE_KEYWORDS.some((kw) => String(w.conditionText || '').includes(kw));
   }
 
-  function planRuns() {
+  function planRuns(macroPlan) {
     const { events, weather, tolerance, rules } = state;
-    if (!weather.length) return { selected: [], candidates: [], eligibleCount: 0, blockedCount: 0, rushAlert: '' };
+    const effectiveTarget = state.autoWeekCount
+      ? Math.max(1, macroPlan.currentWeekSuggestedCount || 0)
+      : Number(rules.targetRuns || 3);
+
+    if (!weather.length) {
+      return { selected: [], autoSelected: [], candidates: [], eligibleCount: 0, blockedCount: 0, effectiveTarget, rushAlert: '' };
+    }
 
     const forecastStart = weather[0].timeMs;
     const forecastEnd = weather[weather.length - 1].timeMs + 3600000;
@@ -487,10 +671,13 @@
     const durMs = rules.durationMinutes * 60000;
     const stepMs = 30 * 60000;
 
-    const sortedBusy = events
+    // Only consider events overlapping the 72h forecast window
+    const relevantEvents = events.filter((ev) => ev.endMs >= forecastStart - bufMs && ev.startMs <= forecastEnd + bufMs);
+    const sortedBusy = relevantEvents
       .filter((ev) => ev.endMs > ev.startMs)
       .map((ev) => [ev.startMs - bufMs, ev.endMs + bufMs])
       .sort((a, b) => a[0] - b[0]);
+
     const busy = [];
     for (const iv of sortedBusy) {
       if (!busy.length || iv[0] > busy[busy.length - 1][1]) busy.push([iv[0], iv[1]]);
@@ -498,9 +685,18 @@
     }
 
     const windows = [];
+    let skippedByDatePref = 0;
     const curDay = new Date(forecastStart); curDay.setHours(0, 0, 0, 0);
     const lastDay = new Date(forecastEnd); lastDay.setHours(0, 0, 0, 0);
+
     while (curDay <= lastDay) {
+      const dayMs = curDay.getTime();
+      if (!isDayAllowed(dayMs)) {
+        skippedByDatePref++;
+        curDay.setDate(curDay.getDate() + 1);
+        continue;
+      }
+
       const openDt = new Date(curDay); openDt.setHours(rules.validStartHour, 0, 0, 0);
       const closeDt = new Date(curDay); closeDt.setHours(rules.validEndHour, 0, 0, 0);
       const dayOpen = Math.max(openDt.getTime(), forecastStart);
@@ -611,28 +807,39 @@
     }
 
     const eligible = candidates.filter((c) => c.isEligible).sort((a, b) => b.totalScore - a.totalScore);
-    const selected = [];
+    const autoSelected = [];
     const usedDays = new Set();
     for (const c of eligible) {
-      if (selected.length >= rules.targetRuns) break;
+      if (autoSelected.length >= effectiveTarget) break;
       const dk = dayKey(c.startMs);
       if (usedDays.has(dk)) continue;
-      selected.push(c); usedDays.add(dk);
+      autoSelected.push(c); usedDays.add(dk);
     }
-    if (selected.length < rules.targetRuns) {
+    if (autoSelected.length < effectiveTarget) {
       for (const c of eligible) {
-        if (selected.length >= rules.targetRuns) break;
-        if (selected.some((s) => Math.abs(c.startMs - s.startMs) < 6 * 3600000)) continue;
-        selected.push(c);
+        if (autoSelected.length >= effectiveTarget) break;
+        if (autoSelected.some((s) => Math.abs(c.startMs - s.startMs) < 6 * 3600000)) continue;
+        autoSelected.push(c);
       }
     }
-    selected.sort((a, b) => a.startMs - b.startMs);
+    autoSelected.sort((a, b) => a.startMs - b.startMs);
+
+    // Prune manual selections that no longer exist in current candidates
+    const candMap = new Map(candidates.map((c) => [c.startMs, c]));
+    state.manualSelectedStarts = state.manualSelectedStarts.filter((ms) => candMap.has(ms));
+
+    const isManualMode = state.manualSelectedStarts.length > 0;
+    const selected = isManualMode
+      ? state.manualSelectedStarts.map((ms) => candMap.get(ms)).sort((a, b) => a.startMs - b.startMs)
+      : autoSelected;
 
     let rushAlert = '';
     if (!candidates.length) {
-      rushAlert = '当前课表在预报期内没有满足单次耗时的连续空闲时间，可调小单次耗时或通勤缓冲。';
+      rushAlert = skippedByDatePref > 0
+        ? '未来 72 小时内的日期被你的「周末/特定排除日」或课表占满，可在「规则偏好」中放宽日期限制。'
+        : '当前课表在预报期内没有满足单次耗时的连续空闲时间，可在「规则偏好」调小耗时或缓冲。';
     } else if (!eligible.length) {
-      rushAlert = '所有空闲窗口均被当前滑块拦截。如本周校园跑临近截止，可切换「期末死线」或向右拖动降水量滑块解锁窗口。';
+      rushAlert = '当前所有空闲窗口均被你的天气滑块拦截。可在底部「规则偏好」切换「期末死线」或调高降水量上限解锁窗口。';
     } else {
       const days = Array.from(new Set(candidates.map((c) => dayKey(c.startMs)))).sort();
       const d0 = days[0];
@@ -645,7 +852,16 @@
       }
     }
 
-    return { selected, candidates, eligibleCount: eligible.length, blockedCount: candidates.length - eligible.length, rushAlert };
+    return {
+      selected,
+      autoSelected,
+      isManualMode,
+      candidates,
+      eligibleCount: eligible.length,
+      blockedCount: candidates.length - eligible.length,
+      effectiveTarget,
+      rushAlert
+    };
   }
 
   // ==================== Rendering ====================
@@ -670,7 +886,8 @@
     if (!weather.length) return;
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     const tempStroke = isDark ? '#e5e5e5' : '#191919';
-    const W = 700, H = 186, padL = 34, padR = 34, padT = 16, padB = 26;
+    const recLabelColor = isDark ? '#fb923c' : '#c2410c';
+    const W = 700, H = 190, padL = 34, padR = 34, padT = 18, padB = 26;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const t0 = weather[0].timeMs, tSpan = Math.max(1, weather[weather.length - 1].timeMs - t0);
     const xOf = (ms) => padL + ((ms - t0) / tSpan) * plotW;
@@ -683,18 +900,20 @@
     const maxP = Math.max.apply(null, [6, state.tolerance.maxPrecipMm].concat(weather.map((w) => w.precipMm)));
     const yPrecip = (p) => padT + plotH - (p / maxP) * plotH;
 
+    // Distinct WARM ORANGE bands for recommended/selected running slots
     const recRects = plan.selected.map((s, i) => {
-      const x1 = xOf(s.startMs), x2 = Math.max(x1 + 10, xOf(s.endMs));
-      return `<rect x="${x1.toFixed(1)}" y="${padT}" width="${(x2 - x1).toFixed(1)}" height="${plotH}" fill="#0abab5" opacity="0.18" stroke="#0abab5" stroke-width="0.8"/>`
-        + `<text x="${(x1 + 3).toFixed(1)}" y="${padT + 12}" fill="#07908c" font-size="11" font-weight="600">#${i + 1}</text>`;
+      const x1 = xOf(s.startMs), x2 = Math.max(x1 + 11, xOf(s.endMs));
+      return `<rect x="${x1.toFixed(1)}" y="${padT}" width="${(x2 - x1).toFixed(1)}" height="${plotH}" fill="#f97316" opacity="0.22" stroke="#f97316" stroke-width="1"/>`
+        + `<text x="${(x1 + 3).toFixed(1)}" y="${padT + 12}" fill="${recLabelColor}" font-size="11" font-weight="700">#${i + 1}</text>`;
     }).join('');
 
+    // Tiffany Blue precipitation bars
     const barW = Math.max(3, plotW / weather.length - 1.8);
     const rainBars = weather.map((w) => {
       if (w.precipMm <= 0) return '';
       const x = xOf(w.timeMs) - barW / 2;
       const y = yPrecip(w.precipMm);
-      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${(padT + plotH - y).toFixed(1)}" fill="#81d8d0" opacity="0.78" rx="1"/>`;
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${(padT + plotH - y).toFixed(1)}" fill="#81d8d0" opacity="0.82" rx="1"/>`;
     }).join('');
 
     const tempPts = weather.map((w) => `${xOf(w.timeMs).toFixed(1)},${yTemp(w.temp).toFixed(1)}`).join(' ');
@@ -712,8 +931,8 @@
     $('chartWrap').innerHTML = `
       <svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:460px;height:auto;display:block;">
         <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--border)" stroke-width="0.8" />
-        ${recRects}
         ${rainBars}
+        ${recRects}
         <line x1="${padL}" y1="${yPThresh.toFixed(1)}" x2="${W - padR}" y2="${yPThresh.toFixed(1)}" stroke="#0abab5" stroke-dasharray="3 3" stroke-width="1" />
         <text x="${W - padR - 2}" y="${Math.max(padT + 11, yPThresh - 4).toFixed(1)}" text-anchor="end" fill="#07908c" font-size="11">降水上限 ${state.tolerance.maxPrecipMm.toFixed(1)}mm</text>
         <polyline fill="none" stroke="${tempStroke}" stroke-width="1.65" points="${tempPts}" />
@@ -724,7 +943,15 @@
   }
 
   function renderAll() {
+    // Sync Tab 2 Preference Controls
     const t = state.tolerance;
+    $('semStartInput').value = state.semesterStart;
+    $('semEndInput').value = state.semesterEnd;
+    $('semTotalRunsInput').value = state.semesterTotalRuns;
+    $('semCompletedInput').value = state.semesterCompletedRuns;
+    $('chkAutoWeekCount').checked = state.autoWeekCount;
+    $('manualWeekRow').classList.toggle('hidden', state.autoWeekCount);
+
     $('slPrecip').value = t.maxPrecipMm;
     $('slRainPref').value = t.rainPreference;
     $('slProb').value = t.maxPrecipProb;
@@ -744,6 +971,10 @@
     $('valIdealTemp').textContent = `${t.idealTemp}°C`;
     $('valHumidity').textContent = `${t.maxHumidity}%`;
 
+    $('slValidStart').value = state.rules.validStartHour;
+    $('valValidStart').textContent = `${pad2(state.rules.validStartHour)}:00`;
+    $('slValidEnd').value = state.rules.validEndHour;
+    $('valValidEnd').textContent = `${pad2(state.rules.validEndHour)}:00`;
     $('slDuration').value = state.rules.durationMinutes;
     $('valDuration').textContent = `${state.rules.durationMinutes} 分钟`;
     $('slBuffer').value = state.rules.commuteBufferMinutes;
@@ -753,17 +984,82 @@
     $('selPeriod').value = state.rules.preferredPeriod;
     $('chkMeal').checked = state.rules.avoidPostMeal;
 
-    const plan = planRuns();
+    // Weekday toggle buttons
+    const weekendEnabled = state.allowedWeekdays.includes(6) || state.allowedWeekdays.includes(0);
+    $('toggleWeekendQuickBtn').textContent = weekendEnabled ? '关闭周末' : '恢复全周';
+    $('weekdayGrid').innerHTML = WEEKDAY_ORDER.map((wd) => {
+      const allowed = state.allowedWeekdays.includes(wd);
+      return `<button data-wd="${wd}" class="day-pill ${allowed ? 'allowed' : ''}">${WEEKDAYS[wd]}</button>`;
+    }).join('');
+    document.querySelectorAll('.day-pill').forEach((btn) => {
+      btn.onclick = () => {
+        const wd = Number(btn.dataset.wd);
+        if (state.allowedWeekdays.includes(wd)) {
+          state.allowedWeekdays = state.allowedWeekdays.filter((x) => x !== wd);
+        } else {
+          state.allowedWeekdays.push(wd);
+        }
+        saveState();
+        renderAll();
+      };
+    });
+
+    // Excluded specific date tags
+    $('excludedDatesTags').innerHTML = state.excludedDates.length
+      ? state.excludedDates.map((ds) => `
+          <span class="tag-item">
+            <span>${ds} 不跑</span>
+            <button class="tag-remove" data-rm-date="${ds}" aria-label="移除">×</button>
+          </span>
+        `).join('')
+      : `<span style="font-size:12px;color:var(--muted);">暂未设置特定排除日期</span>`;
+    document.querySelectorAll('.tag-remove').forEach((btn) => {
+      btn.onclick = () => {
+        state.excludedDates = state.excludedDates.filter((d) => d !== btn.dataset.rmDate);
+        saveState();
+        renderAll();
+      };
+    });
+
+    // Compute Tier 1 (Semester Macro) + Tier 2 (Weekly Weather Micro)
+    const macro = computeSemesterMacroPlan();
+    const plan = planRuns(macro);
+    state.lastMacro = macro;
     state.lastPlan = plan;
 
+    $('autoWeekHint').textContent = state.autoWeekCount
+      ? `当前已按学期剩余 ${macro.remainingRuns} 次自动分配：本周建议 ${plan.effectiveTarget} 次`
+      : '当前为手动模式，下方滑块决定本周计划次数';
+
+    // Topbar & KPI Strip
     $('topbarCity').textContent = state.cityName;
     $('weatherStatus').textContent = `当前数据源：${state.weatherSourceLabel}（${state.weather.length} 小时逐小时预报）`;
     $('coordReadout').textContent = `坐标 ${Number(state.lat).toFixed(2)}, ${Number(state.lon).toFixed(2)}`;
-    $('kpiEvents').textContent = state.events.length;
-    $('kpiEligible').textContent = plan.eligibleCount;
-    $('kpiBlocked').textContent = plan.blockedCount;
+    $('kpiSemester').textContent = `${state.semesterCompletedRuns} / ${state.semesterTotalRuns}`;
+    $('kpiWeekTarget').textContent = `${plan.effectiveTarget} 次`;
+    $('kpiEligible').textContent = `${plan.eligibleCount} / ${plan.candidates.length}`;
 
-    // Presets with clean black-line icons
+    // Semester Progress Card & Expandable Week Plan
+    const pct = Math.min(100, Math.round((state.semesterCompletedRuns / Math.max(1, state.semesterTotalRuns)) * 100));
+    $('semesterSummaryText').textContent = `本学期共 ${state.semesterTotalRuns} 次 · 已完成 ${state.semesterCompletedRuns} 次（剩余 ${macro.remainingRuns} 次）`;
+    $('semesterProgressFill').style.width = `${pct}%`;
+    const activeCount = macro.weeks.filter((w) => !w.isPast).length;
+    $('semesterTitle').textContent = `本学期大致排期总览（剩余 ${activeCount} 周）`;
+    $('semesterWeeksList').innerHTML = macro.weeks.filter((w) => !w.isPast).map((wk) => `
+      <div class="week-row ${wk.isCurrent ? 'is-current' : ''}">
+        <div>
+          <div style="font-weight:600;">第 ${wk.weekNo} 周${wk.isCurrent ? '（本周）' : ''}</div>
+          <div style="font-size:11.5px;color:var(--muted);">${fmtShortDate(wk.startMs).slice(0, 5)} - ${fmtShortDate(wk.endMs).slice(0, 5)} · 建议 ${wk.plannedCount} 次</div>
+        </div>
+        <div class="week-dates">
+          ${wk.suggestedDates.length
+            ? wk.suggestedDates.map((ds) => `<span class="date-chip">${ds}</span>`).join('')
+            : `<span style="font-size:11.5px;color:var(--muted);">本周无排期</span>`}
+        </div>
+      </div>
+    `).join('');
+
+    // Presets
     $('presetGrid').innerHTML = Object.values(PRESETS).map((p) => (
       `<button data-preset="${p.id}" class="preset-btn ${state.activePreset === p.id ? 'active' : ''}">${SVG[p.icon]}<span>${p.name}</span></button>`
     )).join('');
@@ -787,12 +1083,19 @@
       alertEl.classList.add('hidden');
     }
 
+    // Weather Chart (Orange Recommended Bands!)
     renderChart(plan);
 
-    // Recommendations (WeChat Flat List Style)
-    $('recTitle').textContent = `推荐校园跑时间（目标 ${state.rules.targetRuns} 次）`;
+    // Weekly Recommended / Self-Selected List
+    $('resetAutoPickBtn').classList.toggle('hidden', !plan.isManualMode);
+    $('recTitle').textContent = plan.isManualMode
+      ? `我的自选跑步安排（已选 ${plan.selected.length} 次）`
+      : `本周推荐校园跑时间（建议 ${plan.effectiveTarget} 次）`;
+
+    const selectedStartSet = new Set(plan.selected.map((s) => s.startMs));
+
     if (!plan.selected.length) {
-      $('recCards').innerHTML = `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:13px;">暂无符合当前滑块阈值的窗口，可切换「期末死线」或向右滑动降水量滑块。</div>`;
+      $('recCards').innerHTML = `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:13px;">暂无符合当前条件的窗口，可到底部「规则偏好」调宽天气滑块或放开日期限制。</div>`;
     } else {
       $('recCards').innerHTML = plan.selected.map((s, idx) => `
         <article class="rec-item">
@@ -801,7 +1104,10 @@
               <div class="rec-rank">0${idx + 1}</div>
               <div>
                 <div class="rec-time">${s.timeRange}</div>
-                <div class="rec-date">${s.dateBadge}</div>
+                <div class="rec-date">
+                  <span>${s.dateBadge}</span>
+                  ${plan.isManualMode ? '<span class="manual-badge">自选</span>' : ''}
+                </div>
               </div>
             </div>
             <div class="rec-score">
@@ -815,38 +1121,105 @@
           </div>
           <div class="note-line">${s.note}</div>
           ${s.warnings.map((w) => `<div class="warn-line">${SVG.alert}<span>${w}</span></div>`).join('')}
-          <div class="chips">
-            ${s.breakdown.map((b) => `<span class="chip">${b.k} ${b.v}/${b.m}</span>`).join('')}
+          <div class="rec-foot">
+            <div class="chips">
+              ${s.breakdown.map((b) => `<span class="chip">${b.k} ${b.v}/${b.m}</span>`).join('')}
+            </div>
+            <div class="btn-row">
+              <button data-done-slot="${s.startMs}" class="btn btn-secondary btn-xs slot-done-btn">${SVG.check}已跑 +1</button>
+              <button data-remove-slot="${s.startMs}" class="btn btn-secondary btn-xs slot-rm-btn">移出</button>
+            </div>
           </div>
         </article>
       `).join('');
     }
 
-    // Diagnostics
-    $('diagTitle').textContent = `全部空闲窗口诊断（${plan.candidates.length} 个）`;
-    $('diagList').innerHTML = plan.candidates.map((c) => `
-      <div class="list-row">
-        <div>
-          <div class="row-title">${c.dateBadge} ${c.timeRange}</div>
-          <div class="row-sub">${c.summaryCondition} · ${c.avgTemp}°C · 降水 ${c.maxPrecipMm}mm/h · ${c.maxWindScale}级</div>
-        </div>
-        <div class="${c.isEligible ? 'status-ok' : 'status-block'}">${c.isEligible ? c.totalScore + ' 分' : c.note}</div>
-      </div>
-    `).join('');
+    document.querySelectorAll('.slot-done-btn').forEach((btn) => {
+      btn.onclick = () => {
+        state.semesterCompletedRuns = Math.min(state.semesterTotalRuns, Number(state.semesterCompletedRuns) + 1);
+        saveState();
+        renderAll();
+      };
+    });
 
-    // Schedule List
-    $('schedCountTitle').textContent = `当前课表（${state.events.length} 节）`;
-    $('scheduleList').innerHTML = state.events.length
-      ? state.events.map((ev, i) => `
-        <div class="list-row">
-          <div>
-            <div class="row-title">${ev.title}</div>
-            <div class="row-sub">${fmtDate(ev.startMs)} ${fmtRange(ev.startMs, ev.endMs)} · ${ev.location || '-'}</div>
-          </div>
-          <button data-del="${i}" class="del-btn del-ev" aria-label="删除">${SVG.trash}</button>
-        </div>
-      `).join('')
-      : `<div class="panel-pad" style="color:var(--muted);font-size:13px;">当前没有日程，所有校园跑有效时段均视为空闲。</div>`;
+    document.querySelectorAll('.slot-rm-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const ms = Number(btn.dataset.removeSlot);
+        if (!state.manualSelectedStarts.length) {
+          state.manualSelectedStarts = plan.autoSelected.map((s) => s.startMs).filter((x) => x !== ms);
+        } else {
+          state.manualSelectedStarts = state.manualSelectedStarts.filter((x) => x !== ms);
+        }
+        saveState();
+        renderAll();
+      };
+    });
+
+    // Diagnostics List (with One-Tap Self-Select!)
+    $('diagTitle').textContent = `全部空闲窗口诊断（共 ${plan.candidates.length} 个 · 可自选）`;
+    $('diagList').innerHTML = plan.candidates.length
+      ? plan.candidates.map((c) => {
+          const isPicked = selectedStartSet.has(c.startMs);
+          return `
+            <div class="list-row">
+              <div>
+                <div class="row-title">${c.dateBadge} ${c.timeRange}</div>
+                <div class="row-sub">${c.summaryCondition} · ${c.avgTemp}°C · 降水 ${c.maxPrecipMm}mm/h · ${c.maxWindScale}级</div>
+              </div>
+              <div class="diag-right">
+                ${c.isEligible
+                  ? `<span class="status-ok">${c.totalScore} 分</span>
+                     <button data-pick="${c.startMs}" class="btn btn-xs ${isPicked ? 'btn-orange' : 'btn-secondary'} diag-pick-btn">${isPicked ? '已选' : '选入'}</button>`
+                  : `<div class="status-block">${c.note}</div>`}
+              </div>
+            </div>
+          `;
+        }).join('')
+      : `<div class="panel-pad" style="font-size:12.5px;color:var(--muted);">当前预报期内没有可用的空闲窗口。</div>`;
+
+    document.querySelectorAll('.diag-pick-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const ms = Number(btn.dataset.pick);
+        if (!state.manualSelectedStarts.length) {
+          // Initialize from current auto picks, then toggle clicked slot
+          const baseSet = new Set(plan.autoSelected.map((s) => s.startMs));
+          if (baseSet.has(ms)) baseSet.delete(ms);
+          else baseSet.add(ms);
+          state.manualSelectedStarts = Array.from(baseSet);
+        } else {
+          if (state.manualSelectedStarts.includes(ms)) {
+            state.manualSelectedStarts = state.manualSelectedStarts.filter((x) => x !== ms);
+          } else {
+            state.manualSelectedStarts.push(ms);
+          }
+        }
+        saveState();
+        renderAll();
+      };
+    });
+
+    // Tab 3: Schedule List (Upcoming 7 days or Full Semester)
+    const nowMs = Date.now() - 3600000;
+    const sevenDaysLater = nowMs + 7 * 86400000;
+    const displayedEvents = state.schedFilter === 'upcoming'
+      ? state.events.filter((ev) => ev.endMs >= nowMs && ev.startMs <= sevenDaysLater)
+      : state.events.slice(0, 80);
+
+    $('schedCountTitle').textContent = `整学期共 ${state.events.length} 节（当前显示 ${displayedEvents.length} 节）`;
+    $('scheduleList').innerHTML = displayedEvents.length
+      ? displayedEvents.map((ev) => {
+          const origIdx = state.events.indexOf(ev);
+          return `
+            <div class="list-row">
+              <div>
+                <div class="row-title">${ev.title}</div>
+                <div class="row-sub">${fmtDate(ev.startMs)} ${fmtRange(ev.startMs, ev.endMs)} · ${ev.location || '-'}</div>
+              </div>
+              <button data-del="${origIdx}" class="del-btn del-ev" aria-label="删除">${SVG.trash}</button>
+            </div>
+          `;
+        }).join('')
+      : `<div class="panel-pad" style="color:var(--muted);font-size:13px;">该时间范围内没有课程日程。</div>`;
 
     document.querySelectorAll('.del-ev').forEach((btn) => {
       btn.onclick = () => {
@@ -870,6 +1243,7 @@
     $('selCity').value = String(state.cityIndex);
     $('quickScenario').value = String(state.scenarioIdx);
     $('selScenarioSettings').value = String(state.scenarioIdx);
+    $('schedFilterSelect').value = state.schedFilter;
     $('qwHost').value = state.qwHost;
     $('qwKey').value = state.qwKey;
     $('qwJwt').value = state.qwJwt;
@@ -878,10 +1252,10 @@
     const todayStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
     $('addStart').value = `${todayStr}T14:00`;
     $('addEnd').value = `${todayStr}T15:40`;
+    $('excludeDateInput').value = todayStr;
 
-    // Light mode default like WeChat; respects explicit user choice
-    const savedTheme = localStorage.getItem('crp_theme');
-    if (savedTheme === 'dark') {
+    // Theme
+    if (localStorage.getItem('crp_theme') === 'dark') {
       document.documentElement.setAttribute('data-theme', 'dark');
     }
     $('themeToggle').onclick = () => {
@@ -891,6 +1265,37 @@
       renderAll();
     };
 
+    // Semester controls
+    $('semStartInput').onchange = (e) => { state.semesterStart = e.target.value; saveState(); renderAll(); };
+    $('semEndInput').onchange = (e) => { state.semesterEnd = e.target.value; saveState(); renderAll(); };
+    $('semTotalRunsInput').oninput = (e) => { state.semesterTotalRuns = Math.max(1, Number(e.target.value) || 1); saveState(); renderAll(); };
+    $('semCompletedInput').oninput = (e) => { state.semesterCompletedRuns = Math.max(0, Number(e.target.value) || 0); saveState(); renderAll(); };
+    $('chkAutoWeekCount').onchange = (e) => { state.autoWeekCount = e.target.checked; saveState(); renderAll(); };
+    $('quickCheckInBtn').onclick = () => {
+      state.semesterCompletedRuns = Math.min(state.semesterTotalRuns, Number(state.semesterCompletedRuns) + 1);
+      saveState();
+      renderAll();
+    };
+
+    // Weekend quick toggle & specific exclude date
+    $('toggleWeekendQuickBtn').onclick = () => {
+      const weekendEnabled = state.allowedWeekdays.includes(6) || state.allowedWeekdays.includes(0);
+      state.allowedWeekdays = weekendEnabled ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 0];
+      saveState();
+      renderAll();
+    };
+    $('addExcludeDateBtn').onclick = () => {
+      const val = $('excludeDateInput').value;
+      if (!val) return;
+      if (!state.excludedDates.includes(val)) {
+        state.excludedDates.push(val);
+        state.excludedDates.sort();
+      }
+      saveState();
+      renderAll();
+    };
+
+    // Weather tolerance sliders
     const bindSlider = (id, field, parseFn) => {
       $(id).oninput = (e) => {
         state.tolerance[field] = parseFn(e.target.value);
@@ -916,60 +1321,75 @@
       renderAll();
     };
 
-    $('toggleSlidersBtn').onclick = () => {
-      state.slidersExpanded = !state.slidersExpanded;
-      $('slidersBody').classList.toggle('hidden', !state.slidersExpanded);
-      $('toggleSlidersBtn').textContent = state.slidersExpanded ? '收起' : '展开';
+    // Rules sliders
+    $('slValidStart').oninput = (e) => {
+      state.rules.validStartHour = Number(e.target.value);
+      if (state.rules.validStartHour >= state.rules.validEndHour) state.rules.validEndHour = state.rules.validStartHour + 2;
+      saveState(); renderAll();
     };
-
-    const toggleDiag = () => {
-      state.diagExpanded = !state.diagExpanded;
-      $('diagList').classList.toggle('hidden', !state.diagExpanded);
-      $('diagHint').classList.toggle('hidden', state.diagExpanded);
-      $('diagChevron').textContent = state.diagExpanded ? '收起' : '展开';
+    $('slValidEnd').oninput = (e) => {
+      state.rules.validEndHour = Number(e.target.value);
+      if (state.rules.validEndHour <= state.rules.validStartHour) state.rules.validStartHour = state.rules.validEndHour - 2;
+      saveState(); renderAll();
     };
-    $('toggleDiagBtn').onclick = toggleDiag;
-    $('diagHint').onclick = toggleDiag;
-
     $('slDuration').oninput = (e) => { state.rules.durationMinutes = Number(e.target.value); saveState(); renderAll(); };
     $('slBuffer').oninput = (e) => { state.rules.commuteBufferMinutes = Number(e.target.value); saveState(); renderAll(); };
     $('slTargetRuns').oninput = (e) => { state.rules.targetRuns = Number(e.target.value); saveState(); renderAll(); };
     $('selPeriod').onchange = (e) => { state.rules.preferredPeriod = e.target.value; saveState(); renderAll(); };
     $('chkMeal').onchange = (e) => { state.rules.avoidPostMeal = e.target.checked; saveState(); renderAll(); };
 
+    // Expand / Collapse on Tab 1
+    $('toggleDiagBtn').onclick = () => {
+      state.diagExpanded = !state.diagExpanded;
+      $('diagList').classList.toggle('hidden', !state.diagExpanded);
+      $('diagChevron').textContent = state.diagExpanded ? '收起' : '展开';
+    };
+    $('toggleSemesterBtn').onclick = () => {
+      state.semesterExpanded = !state.semesterExpanded;
+      $('semesterWeeksList').classList.toggle('hidden', !state.semesterExpanded);
+      $('semesterChevron').textContent = state.semesterExpanded ? '收起' : '展开';
+    };
+    $('resetAutoPickBtn').onclick = () => {
+      state.manualSelectedStarts = [];
+      saveState();
+      renderAll();
+    };
+
+    // Tab 3: Schedule Import & Add
+    $('schedFilterSelect').onchange = (e) => { state.schedFilter = e.target.value; renderAll(); };
     $('scheduleFileInput').onchange = (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
         const text = String(reader.result || '');
-        const ws = state.weather[0].timeMs, we = state.weather[state.weather.length - 1].timeMs + 3600000;
-        const parsed = file.name.toLowerCase().endsWith('.csv') ? parseCsvText(text) : parseIcsText(text, ws, we);
+        const parsed = file.name.toLowerCase().endsWith('.csv') ? parseCsvText(text) : parseIcsTextFullSemester(text);
         const fb = $('importFeedback');
         fb.classList.remove('hidden');
         if (parsed.length) {
           state.events = parsed;
+          state.manualSelectedStarts = [];
           saveState();
-          fb.textContent = `已导入 ${parsed.length} 节课程/日程，并保存到本地浏览器。`;
+          fb.textContent = `已导入整学期共 ${parsed.length} 节课程，并自动更新学期与本周排期！`;
           renderAll();
         } else {
-          fb.textContent = '未在当前预报 72 小时范围内匹配到有效日程，请检查日期范围。';
+          fb.textContent = '未解析到有效课程，请确认 .ics / .csv 文件格式正确。';
         }
       };
       reader.readAsText(file, 'utf-8');
     };
-
     $('resetSampleBtn').onclick = () => {
-      state.events = generateSampleSchedule(new Date(state.weather[0].timeMs));
+      state.events = generateSampleSemesterSchedule();
+      state.manualSelectedStarts = [];
       saveState();
       renderAll();
     };
     $('downloadSampleIcsBtn').onclick = () => {
-      downloadFile(buildIcsString(generateSampleSchedule(), false), 'sample_university_schedule.ics', 'text/calendar;charset=utf-8');
+      downloadFile(buildIcsString(generateSampleSemesterSchedule().slice(0, 40), false), 'sample_semester_schedule.ics', 'text/calendar;charset=utf-8');
     };
-    $('clearEventsBtn').onclick = () => { state.events = []; saveState(); renderAll(); };
+    $('clearEventsBtn').onclick = () => { state.events = []; state.manualSelectedStarts = []; saveState(); renderAll(); };
     $('addEventBtn').onclick = () => {
-      const title = $('addTitle').value.trim() || '自定义日程';
+      const title = $('addTitle').value.trim() || '自定义课程';
       const location = $('addLoc').value.trim();
       const s = parseIsoSafe($('addStart').value);
       const e = parseIsoSafe($('addEnd').value);
@@ -977,7 +1397,19 @@
         alert('请选择有效的开始和结束时间（结束时间需晚于开始时间）');
         return;
       }
-      state.events.push({ title, location, startMs: s, endMs: e });
+      const repeat = $('addRepeatWeekly').checked;
+      const semEndMs = dateStrToLocalMs(state.semesterEnd) + 86400000;
+      if (repeat && !isNaN(semEndMs)) {
+        const dur = e - s;
+        let curS = s, occ = 0;
+        while (curS <= semEndMs && occ < 26) {
+          state.events.push({ title, location, startMs: curS, endMs: curS + dur });
+          curS += 7 * 86400000;
+          occ++;
+        }
+      } else {
+        state.events.push({ title, location, startMs: s, endMs: e });
+      }
       state.events.sort((a, b) => a.startMs - b.startMs);
       $('addTitle').value = '';
       saveState();
@@ -985,12 +1417,13 @@
     };
     $('exportIcsBtn').onclick = () => {
       if (!state.lastPlan || !state.lastPlan.selected.length) {
-        alert('当前暂无可导出的推荐窗口，请先调整滑块解锁窗口。');
+        alert('当前暂无可导出的安排，请先解锁或选入至少一个跑步时段。');
         return;
       }
       downloadFile(buildIcsString(state.lastPlan.selected, true), 'campus_run_plan.ics', 'text/calendar;charset=utf-8');
     };
 
+    // Tab 4: Weather
     const applyMock = (idx) => {
       state.weatherMode = 'mock';
       state.scenarioIdx = Number(idx);
@@ -1017,12 +1450,8 @@
       saveState();
       renderAll();
     };
-
     $('gpsBtn').onclick = () => {
-      if (!navigator.geolocation) {
-        alert('当前浏览器不支持定位，请直接选择上方城市。');
-        return;
-      }
+      if (!navigator.geolocation) { alert('当前浏览器不支持定位，请直接选择城市。'); return; }
       $('gpsBtn').innerHTML = `${SVG.pin}定位中...`;
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -1035,7 +1464,7 @@
         },
         () => {
           $('gpsBtn').innerHTML = `${SVG.pin}自动定位学校`;
-          alert('未获得定位权限（需 HTTPS 并允许浏览器定位），可直接选择城市。');
+          alert('未获得定位权限，可直接选择城市。');
         },
         { timeout: 8000 }
       );
@@ -1044,7 +1473,6 @@
     ['qwHost', 'qwKey', 'qwJwt'].forEach((id) => {
       $(id).oninput = (e) => { state[id] = e.target.value; saveState(); };
     });
-
     $('fetchLiveBtn').onclick = async () => {
       const errBox = $('liveErrorBox');
       errBox.classList.add('hidden');
@@ -1064,20 +1492,18 @@
         $('fetchLiveBtn').textContent = '拉取和风 72 小时天气';
       }
     };
-
     $('clearCacheBtn').onclick = () => {
-      Object.keys(localStorage).forEach((k) => {
-        if (k.startsWith(WEATHER_CACHE_PREFIX)) localStorage.removeItem(k);
-      });
+      Object.keys(localStorage).forEach((k) => { if (k.startsWith(WEATHER_CACHE_PREFIX)) localStorage.removeItem(k); });
       alert('已清除本地天气缓存。');
     };
 
+    // 4-Tab Navigation
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.onclick = () => {
         const target = btn.dataset.tab;
         state.activeTab = target;
-        $('topbarTitle').textContent = TAB_TITLES[target] || '校园跑规划';
-        ['plan', 'schedule', 'settings'].forEach((t) => {
+        $('topbarTitle').textContent = TAB_TITLES[target] || '跑步安排';
+        ['plan', 'prefs', 'schedule', 'settings'].forEach((t) => {
           $(`tab-${t}`).classList.toggle('hidden', t !== target);
         });
         document.querySelectorAll('.nav-btn').forEach((b) => {
@@ -1095,7 +1521,7 @@
     state.weatherSourceLabel = `模拟：${SCENARIOS[state.scenarioIdx]}`;
   }
   if (!state.events.length) {
-    state.events = generateSampleSchedule(new Date(state.weather[0].timeMs));
+    state.events = generateSampleSemesterSchedule();
   }
   initUI();
   renderAll();
