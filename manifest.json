@@ -1,0 +1,16 @@
+{
+  "name": "校园跑智能规划助手",
+  "short_name": "校园跑规划",
+  "description": "导入大学课表，结合和风天气逐小时预报与自主滑块，选出最适合你的校园跑时间",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f7f5",
+  "theme_color": "#059669",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
