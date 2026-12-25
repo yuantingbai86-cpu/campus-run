@@ -3,197 +3,241 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#059669" />
+  <meta name="theme-color" content="#ededed" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="校园跑规划" />
-  <title>🏃 校园跑智能规划助手</title>
+  <title>校园跑规划</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <!-- WeChat-Style Flat Sticky Top Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span>
+        <span id="topbarCity" class="topbar-city">北京</span>
+      </div>
+      <h1 id="topbarTitle" class="topbar-title">校园跑规划</h1>
+      <div class="topbar-right">
+        <button id="themeToggle" class="icon-btn" title="切换深浅色模式" aria-label="切换深浅色模式">
+          <span class="ic"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
   <div class="container">
-    <!-- Hero Header -->
-    <header class="hero">
-      <div class="hero-top">
-        <div>
-          <h1 class="hero-title">🏃 校园跑智能规划助手</h1>
-          <div id="heroSubtitle" class="hero-sub">导入课表 · 和风逐小时天气 · 自主滑块定义你的极端天气</div>
-        </div>
-        <div class="hero-actions">
-          <select id="quickScenario" class="hero-select" title="快速切换演示天气场景">
-            <option value="0">🌤️ 模拟：多变天气周</option>
-            <option value="1">🌧️ 模拟：梅雨/死线周</option>
-            <option value="2">🥵 模拟：高温雷阵雨周</option>
+    <!-- ==================== TAB 1: PLANNER ==================== -->
+    <main id="tab-plan">
+      <!-- WeChat Search-Bar-Style Weather Scenario Strip -->
+      <div id="quickScenarioWrap" class="strip-bar">
+        <div class="flat-select-wrap">
+          <span class="ic ic-sm ic-muted"><svg viewBox="0 0 24 24"><path d="M17.5 19H7a4 4 0 1 1 .9-7.9A5.5 5.5 0 0 1 18.6 12a3.5 3.5 0 0 1-1.1 7z"/></svg></span>
+          <select id="quickScenario" class="flat-select" aria-label="切换演示天气场景">
+            <option value="0">模拟天气：多变天气周（晴转小雨 + 大风）</option>
+            <option value="1">模拟天气：梅雨/期末死线周（连续降雨）</option>
+            <option value="2">模拟天气：盛夏高温 + 雷阵雨周</option>
           </select>
-          <button id="themeToggle" class="theme-btn" title="切换深浅色模式">🌓 主题</button>
         </div>
       </div>
 
-      <div class="kpi-grid">
-        <div class="kpi-box">
+      <!-- Flat Hairline KPI Bar -->
+      <div class="kpi-strip">
+        <div class="kpi-cell">
           <div id="kpiEvents" class="kpi-val">0</div>
           <div class="kpi-lbl">预报期课程</div>
         </div>
-        <div class="kpi-box">
-          <div id="kpiEligible" class="kpi-val">0</div>
+        <div class="kpi-cell">
+          <div id="kpiEligible" class="kpi-val is-tiffany">0</div>
           <div class="kpi-lbl">通过滑块窗口</div>
         </div>
-        <div class="kpi-box">
-          <div id="kpiBlocked" class="kpi-val">0</div>
-          <div class="kpi-lbl">当前拦截</div>
+        <div class="kpi-cell">
+          <div id="kpiBlocked" class="kpi-val is-danger">0</div>
+          <div class="kpi-lbl">当前已拦截</div>
         </div>
       </div>
-    </header>
 
-    <!-- ==================== TAB 1: PLANNER ==================== -->
-    <main id="tab-plan">
-      <div id="rushAlert" class="alert hidden"></div>
+      <!-- Rush / Deadline Alert Strip -->
+      <div id="rushAlert" class="notice hidden"></div>
 
-      <!-- Sliders Card -->
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">🎛️ 自定义「极端天气」与雨中跑偏好滑块</h2>
-            <p class="card-desc">爱淋小雨还是死线补跑？拖动滑块实时决定哪些天气算极端天气</p>
-          </div>
-          <button id="toggleSlidersBtn" class="link-btn">收起 ▲</button>
-        </div>
-
+      <!-- Sliders Panel -->
+      <div class="section-label">
+        <span>极端天气与个人耐受调节</span>
+        <button id="toggleSlidersBtn" class="link-btn">收起</button>
+      </div>
+      <section class="panel">
         <div id="presetGrid" class="preset-grid"></div>
 
-        <div id="slidersBody" class="slider-grid">
-          <div>
-            <div class="slider-head">
-              <span>🌧️ 最大可接受降水量</span>
-              <span id="valPrecip" class="slider-val"></span>
+        <div id="slidersBody">
+          <div class="slider-list">
+            <div class="slider-cell">
+              <div class="slider-head">
+                <span class="slider-label">
+                  <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 3.5C12 3.5 6 10.4 6 14.5a6 6 0 0 0 12 0C18 10.4 12 3.5 12 3.5z"/></svg></span>
+                  最大降水量
+                </span>
+                <span id="valPrecip" class="slider-val"></span>
+              </div>
+              <input id="slPrecip" type="range" min="0" max="15" step="0.1" />
             </div>
-            <input id="slPrecip" type="range" min="0" max="15" step="0.1" />
+
+            <div class="slider-cell">
+              <div class="slider-head">
+                <span class="slider-label">
+                  <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M22 12a10 10 0 0 0-20 0Z"/><path d="M12 12v7a2 2 0 0 1-4 0"/><path d="M12 2v1"/></svg></span>
+                  雨中跑步态度
+                </span>
+                <span id="valRainPref" class="slider-val"></span>
+              </div>
+              <input id="slRainPref" type="range" min="-100" max="50" step="5" />
+            </div>
+
+            <div class="slider-cell">
+              <div class="slider-head">
+                <span class="slider-label">
+                  <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M16 13a4 4 0 0 0-7.5-1.7A3.5 3.5 0 0 0 6 18h10.5a3 3 0 0 0-.5-5z"/><path d="M8 21l1-2"/><path d="M12 21l1-2"/><path d="M16 21l1-2"/></svg></span>
+                  降水概率上限
+                </span>
+                <span id="valProb" class="slider-val"></span>
+              </div>
+              <input id="slProb" type="range" min="0" max="100" step="5" />
+            </div>
+
+            <div class="slider-cell">
+              <div class="slider-head">
+                <span class="slider-label">
+                  <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5"/><path d="M3 12h15a2.5 2.5 0 1 1-2.5 2.5"/><path d="M3 16h8a2 2 0 1 1-2 2"/></svg></span>
+                  最大风力等级
+                </span>
+                <span id="valWind" class="slider-val"></span>
+              </div>
+              <input id="slWind" type="range" min="1" max="9" step="1" />
+            </div>
+
+            <div class="slider-cell">
+              <div class="slider-head">
+                <span class="slider-label">
+                  <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/></svg></span>
+                  最低可接受气温
+                </span>
+                <span id="valTempMin" class="slider-val"></span>
+              </div>
+              <input id="slTempMin" type="range" min="-15" max="25" step="1" />
+            </div>
+
+            <div class="slider-cell">
+              <div class="slider-head">
+                <span class="slider-label">
+                  <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 10v6"/></svg></span>
+                  最高可接受气温
+                </span>
+                <span id="valTempMax" class="slider-val"></span>
+              </div>
+              <input id="slTempMax" type="range" min="15" max="42" step="1" />
+            </div>
+
+            <div class="slider-cell">
+              <div class="slider-head">
+                <span class="slider-label">
+                  <span class="ic ic-sm"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span>
+                  理想舒适温度
+                </span>
+                <span id="valIdealTemp" class="slider-val"></span>
+              </div>
+              <input id="slIdealTemp" type="range" min="0" max="30" step="1" />
+            </div>
+
+            <div class="slider-cell">
+              <div class="slider-head">
+                <span class="slider-label">
+                  <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M7 16a5 5 0 0 1 10 0"/><path d="M12 4v3"/><path d="M5.6 9.6l2.1 2.1"/><path d="M18.4 9.6l-2.1 2.1"/></svg></span>
+                  最大相对湿度
+                </span>
+                <span id="valHumidity" class="slider-val"></span>
+              </div>
+              <input id="slHumidity" type="range" min="50" max="100" step="5" />
+            </div>
           </div>
 
-          <div>
-            <div class="slider-head">
-              <span>💙 雨中跑步态度（右滑爱淋小雨！）</span>
-              <span id="valRainPref" class="slider-val"></span>
-            </div>
-            <input id="slRainPref" type="range" min="-100" max="50" step="5" />
-          </div>
-
-          <div>
-            <div class="slider-head">
-              <span>☔ 最大降水概率容忍</span>
-              <span id="valProb" class="slider-val"></span>
-            </div>
-            <input id="slProb" type="range" min="0" max="100" step="5" />
-          </div>
-
-          <div>
-            <div class="slider-head">
-              <span>💨 最大可接受风力（蒲福风级）</span>
-              <span id="valWind" class="slider-val"></span>
-            </div>
-            <input id="slWind" type="range" min="1" max="9" step="1" />
-          </div>
-
-          <div>
-            <div class="slider-head">
-              <span>🥶 最低可接受气温</span>
-              <span id="valTempMin" class="slider-val"></span>
-            </div>
-            <input id="slTempMin" type="range" min="-15" max="25" step="1" />
-          </div>
-
-          <div>
-            <div class="slider-head">
-              <span>🥵 最高可接受气温</span>
-              <span id="valTempMax" class="slider-val"></span>
-            </div>
-            <input id="slTempMax" type="range" min="15" max="42" step="1" />
-          </div>
-
-          <div>
-            <div class="slider-head">
-              <span>🎯 心目中最舒适温度</span>
-              <span id="valIdealTemp" class="slider-val"></span>
-            </div>
-            <input id="slIdealTemp" type="range" min="0" max="30" step="1" />
-          </div>
-
-          <div>
-            <div class="slider-head">
-              <span>💧 最大可接受相对湿度</span>
-              <span id="valHumidity" class="slider-val"></span>
-            </div>
-            <input id="slHumidity" type="range" min="50" max="100" step="5" />
-          </div>
-
-          <div class="switch-row">
+          <div class="cell-row">
             <div>
-              <div style="font-weight: 600; font-size: 13px;">⚡ 强制拦截高危安全天气（雷暴 / 冰雹 / 暴雨 / 暴雪）</div>
-              <div style="font-size: 12px; color: var(--muted);">安全底线默认开启；关闭后高危时段仍会附带警示</div>
+              <div style="font-size:13px;font-weight:500;display:flex;align-items:center;gap:6px;">
+                <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 4.5-3 7.7-7 9-4-1.3-7-4.5-7-9V7l7-4z"/><path d="M12 8v4"/><path d="M12 15.5h.01"/></svg></span>
+                强制拦截高危天气（雷暴 / 冰雹 / 暴雨 / 暴雪）
+              </div>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">关闭后仍会显示安全提示</div>
             </div>
-            <input id="chkSevere" type="checkbox" />
+            <input id="chkSevere" type="checkbox" class="wx-switch" />
           </div>
         </div>
       </section>
 
       <!-- Weather Timeline Chart -->
-      <section class="card">
-        <div class="card-head">
-          <h3 class="card-title">📈 未来逐小时天气趋势与推荐窗口</h3>
-          <div class="legend">
-            <span><i class="dot" style="background:#ef4444"></i>气温</span>
-            <span><i class="dot" style="background:#3b82f6"></i>降水</span>
-            <span><i class="dot" style="background:#10b981;opacity:.45"></i>推荐跑步</span>
-          </div>
+      <div class="section-label">
+        <span>未来逐小时趋势</span>
+        <div class="legend">
+          <span><i class="dot" style="background:#191919"></i>气温</span>
+          <span><i class="dot" style="background:#81d8d0"></i>降水</span>
+          <span><i class="dot" style="background:#0abab5;opacity:.45"></i>推荐时段</span>
         </div>
+      </div>
+      <section class="panel">
         <div id="chartWrap" class="chart-scroll"></div>
       </section>
 
-      <!-- Top Recommended Cards -->
-      <div class="section-bar">
-        <h3 id="recTitle" class="card-title">🏆 为你精选的最佳校园跑时间</h3>
-        <button id="exportIcsBtn" class="btn btn-primary">📥 导出推荐日历 (.ics)</button>
+      <!-- Recommended Schedule List -->
+      <div class="section-label">
+        <span id="recTitle">推荐校园跑时间</span>
+        <button id="exportIcsBtn" class="link-btn">
+          <span class="ic ic-sm ic-tiffany"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></span>
+          导出日历 (.ics)
+        </button>
       </div>
-      <div id="recCards" class="rec-grid"></div>
+      <section id="recCards" class="rec-list"></section>
 
-      <!-- Diagnostics -->
-      <section class="card">
-        <div class="card-head" id="toggleDiagBtn" style="cursor:pointer;margin-bottom:0;">
-          <h3 id="diagTitle" class="card-title">🔍 全部空闲窗口诊断（可解释性）</h3>
-          <span id="diagChevron" class="link-btn">展开查看 ▼</span>
+      <!-- Full Diagnostics -->
+      <div class="section-label">
+        <span id="diagTitle">全部空闲窗口诊断</span>
+        <button id="toggleDiagBtn" class="link-btn">
+          <span id="diagChevron">展开</span>
+        </button>
+      </div>
+      <section class="panel">
+        <div id="diagList" class="hidden"></div>
+        <div id="diagHint" class="panel-pad" style="font-size:12px;color:var(--muted);cursor:pointer;">
+          点击展开查看每一个空闲窗口的评分或具体滑块拦截原因
         </div>
-        <div id="diagList" class="hidden" style="margin-top:10px;"></div>
       </section>
     </main>
 
     <!-- ==================== TAB 2: SCHEDULE & RULES ==================== -->
     <section id="tab-schedule" class="hidden">
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">📥 导入课程表（.ics / .csv）</h2>
-            <p class="card-desc">支持 WakeUp 课程表、小爱课程表、Apple / Google 日历导出的 .ics（兼容每周重复课），数据仅存于你本地浏览器</p>
-          </div>
-        </div>
+      <div class="section-label"><span>课表导入（本地存储）</span></div>
+      <div class="panel panel-pad">
+        <p class="panel-sub" style="margin-top:0;margin-bottom:12px;">
+          支持 WakeUp 课程表、小爱课程表、Apple / Google 日历导出的 .ics 或 .csv 文件。
+        </p>
         <div class="btn-row">
           <label class="btn btn-primary">
-            上传 .ics / .csv 课表
+            <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 20h14"/></svg></span>
+            导入 .ics / .csv
             <input id="scheduleFileInput" type="file" accept=".ics,.csv" class="hidden" />
           </label>
-          <button id="resetSampleBtn" class="btn btn-secondary">载入示例大学课表</button>
-          <button id="downloadSampleIcsBtn" class="btn btn-secondary">下载示例 .ics 模板</button>
+          <button id="resetSampleBtn" class="btn btn-secondary">示例课表</button>
+          <button id="downloadSampleIcsBtn" class="btn btn-secondary">下载模板</button>
         </div>
-        <div id="importFeedback" class="alert alert-ok hidden" style="margin-top:10px;margin-bottom:0;"></div>
+        <div id="importFeedback" class="notice notice-ok hidden" style="margin-top:10px;margin-bottom:0;"></div>
       </div>
 
-      <div class="card">
-        <h2 class="card-title" style="margin-bottom:10px;">➕ 手动添加一节课程 / 活动</h2>
+      <div class="section-label"><span>手动添加日程</span></div>
+      <div class="panel panel-pad">
         <div class="form-grid">
           <div class="field">
-            <label>课程/日程名称</label>
+            <label>课程或活动名称</label>
             <input id="addTitle" class="input" placeholder="例如：大学物理实验" />
           </div>
           <div class="field">
@@ -210,142 +254,151 @@
           </div>
         </div>
         <div style="margin-top:12px;">
-          <button id="addEventBtn" class="btn btn-primary">添加到课表</button>
+          <button id="addEventBtn" class="btn btn-primary">
+            <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span>
+            添加到课表
+          </button>
         </div>
       </div>
 
-      <div class="card">
-        <h2 class="card-title" style="margin-bottom:12px;">⚙️ 校园跑打卡规则</h2>
-        <div class="slider-grid" style="border-top:none;padding-top:0;">
-          <div>
+      <div class="section-label"><span>校园跑打卡规则</span></div>
+      <div class="panel">
+        <div class="slider-list" style="border-top:none;">
+          <div class="slider-cell">
             <div class="slider-head">
-              <span>单次总耗时（含热身+跑步+洗澡）</span>
+              <span>单次总耗时（含热身与洗澡）</span>
               <span id="valDuration" class="slider-val">60 分钟</span>
             </div>
             <input id="slDuration" type="range" min="30" max="90" step="15" value="60" />
           </div>
-          <div>
+          <div class="slider-cell">
             <div class="slider-head">
               <span>课前课后通勤缓冲</span>
               <span id="valBuffer" class="slider-val">15 分钟</span>
             </div>
             <input id="slBuffer" type="range" min="0" max="30" step="5" value="15" />
           </div>
-          <div>
+          <div class="slider-cell">
             <div class="slider-head">
-              <span>目标安排跑步次数</span>
+              <span>计划跑步次数</span>
               <span id="valTargetRuns" class="slider-val">3 次</span>
             </div>
             <input id="slTargetRuns" type="range" min="1" max="5" step="1" value="3" />
           </div>
-          <div class="field">
-            <label>跑步时段偏好</label>
-            <select id="selPeriod" class="select">
-              <option value="傍晚优先">傍晚优先</option>
-              <option value="晨跑优先">晨跑优先</option>
-              <option value="夜跑优先">夜跑优先</option>
-              <option value="均衡">均衡</option>
-            </select>
+          <div class="slider-cell">
+            <div class="field">
+              <label>时段偏好</label>
+              <select id="selPeriod" class="select">
+                <option value="傍晚优先">傍晚优先</option>
+                <option value="晨跑优先">晨跑优先</option>
+                <option value="夜跑优先">夜跑优先</option>
+                <option value="均衡">均衡</option>
+              </select>
+            </div>
           </div>
-          <div class="switch-row">
-            <span>饭后 1 小时（12:00-13:15 / 18:00-18:50）轻度降权</span>
-            <input id="chkMeal" type="checkbox" checked />
-          </div>
+        </div>
+        <div class="cell-row">
+          <span style="font-size:13px;">饭后 1 小时（12:00-13:15 / 18:00-18:50）轻度降权</span>
+          <input id="chkMeal" type="checkbox" class="wx-switch" checked />
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-head">
-          <h3 id="schedCountTitle" class="card-title">📚 当前课表日程</h3>
-          <button id="clearEventsBtn" class="link-btn" style="color:var(--danger-text);">清空全部</button>
-        </div>
+      <div class="section-label">
+        <span id="schedCountTitle">当前课表</span>
+        <button id="clearEventsBtn" class="link-btn" style="color:var(--danger-text);">清空</button>
+      </div>
+      <div class="panel">
         <div id="scheduleList"></div>
       </div>
     </section>
 
     <!-- ==================== TAB 3: QWEATHER SETTINGS ==================== -->
     <section id="tab-settings" class="hidden">
-      <div class="card">
-        <h2 class="card-title">📡 天气数据源切换</h2>
-        <p class="card-desc">默认提供 3 套模拟天气场景方便演示；填写你的和风天气凭据后即可实时拉取 72 小时逐小时预报（本地缓存 30 分钟省额度）。</p>
-        <div class="btn-row" style="margin-top:12px;">
-          <button id="modeMockBtn" class="btn btn-primary">🧪 演示模拟模式</button>
-          <button id="modeLiveBtn" class="btn btn-secondary">🌤️ 和风天气实时 API</button>
+      <div class="section-label"><span>天气数据源</span></div>
+      <div class="panel panel-pad">
+        <div class="btn-row">
+          <button id="modeMockBtn" class="btn btn-primary">演示模拟模式</button>
+          <button id="modeLiveBtn" class="btn btn-secondary">和风天气实时 API</button>
         </div>
-        <div id="weatherStatus" class="alert alert-ok" style="margin-top:12px;margin-bottom:0;"></div>
+        <div id="weatherStatus" class="notice notice-ok" style="margin-top:12px;margin-bottom:0;"></div>
       </div>
 
-      <div class="card">
-        <h2 class="card-title" style="margin-bottom:10px;">📍 高校所在位置</h2>
+      <div class="section-label"><span>高校位置</span></div>
+      <div class="panel panel-pad">
         <div class="form-grid">
           <div class="field">
-            <label>选择热门高校城市</label>
+            <label>热门高校城市</label>
             <select id="selCity" class="select"></select>
           </div>
           <div class="field">
-            <label>或输入城市/区县名（配合和风 GeoAPI 搜索）</label>
-            <input id="customCityInput" class="input" placeholder="如：海淀、江宁、洪山（留空用左侧城市）" />
+            <label>或输入城市/区县（和风 GeoAPI）</label>
+            <input id="customCityInput" class="input" placeholder="如：海淀、江宁、洪山" />
           </div>
         </div>
         <div class="btn-row" style="margin-top:12px;align-items:center;">
-          <button id="gpsBtn" class="btn btn-secondary">📍 浏览器自动定位我的学校</button>
+          <button id="gpsBtn" class="btn btn-secondary">
+            <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span>
+            自动定位学校
+          </button>
           <span id="coordReadout" style="font-size:12px;color:var(--muted);"></span>
         </div>
       </div>
 
-      <div id="mockConfigCard" class="card">
-        <h2 class="card-title" style="margin-bottom:8px;">🧪 选择演示天气场景</h2>
-        <p class="card-desc" style="margin-bottom:10px;">课程答辩时一键切换，直观展示不同天气下滑块的过滤与加分效果。</p>
-        <select id="selScenarioSettings" class="select">
-          <option value="0">多变天气周（含晴天 + 小雨 + 大风）</option>
-          <option value="1">梅雨/期末死线周（连续降雨，测试死线解锁）</option>
-          <option value="2">盛夏高温 + 雷阵雨周（测试高危拦截）</option>
-        </select>
+      <div id="mockConfigCard">
+        <div class="section-label"><span>演示天气场景</span></div>
+        <div class="panel panel-pad">
+          <select id="selScenarioSettings" class="select">
+            <option value="0">多变天气周（含晴天 + 小雨 + 大风）</option>
+            <option value="1">梅雨/期末死线周（连续降雨，测试死线解锁）</option>
+            <option value="2">盛夏高温 + 雷阵雨周（测试高危拦截）</option>
+          </select>
+        </div>
       </div>
 
-      <div id="liveConfigCard" class="card hidden">
-        <h2 class="card-title" style="margin-bottom:6px;">🔑 和风天气（QWeather）实时 API 配置</h2>
-        <p class="card-desc" style="margin-bottom:12px;">
-          在 <a href="https://console.qweather.com/" target="_blank" rel="noopener" style="color:var(--primary);">和风天气控制台</a>
-          创建免费项目，复制你的「专属 API Host」和「API Key」填入下方（仅保存在你当前浏览器的 localStorage）。
-        </p>
-        <div class="form-grid">
-          <div class="field">
-            <label>和风专属 API Host</label>
-            <input id="qwHost" class="input" placeholder="例如：abc1234xyz.qweatherapi.com" />
+      <div id="liveConfigCard" class="hidden">
+        <div class="section-label"><span>和风天气凭据（仅存本地浏览器）</span></div>
+        <div class="panel panel-pad">
+          <p class="panel-sub" style="margin-top:0;margin-bottom:12px;">
+            前往 <a href="https://console.qweather.com/" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:none;">和风天气控制台</a> 获取专属 API Host 与 API Key（自带 30 分钟本地缓存）。
+          </p>
+          <div class="form-grid">
+            <div class="field">
+              <label>和风专属 API Host</label>
+              <input id="qwHost" class="input" placeholder="例如：abc1234xyz.qweatherapi.com" />
+            </div>
+            <div class="field">
+              <label>和风 API Key（X-QW-Api-Key）</label>
+              <input id="qwKey" class="input" type="password" placeholder="粘贴 API Key" />
+            </div>
+            <div class="field" style="grid-column: 1 / -1;">
+              <label>或 JWT Token（可选，优先 Bearer 鉴权）</label>
+              <input id="qwJwt" class="input" type="password" placeholder="留空则使用上方 API Key" />
+            </div>
           </div>
-          <div class="field">
-            <label>和风 API Key（X-QW-Api-Key）</label>
-            <input id="qwKey" class="input" type="password" placeholder="粘贴你的 API Key" />
+          <div class="btn-row" style="margin-top:12px;">
+            <button id="fetchLiveBtn" class="btn btn-primary">拉取和风 72 小时天气</button>
+            <button id="clearCacheBtn" class="btn btn-secondary">清除缓存</button>
           </div>
-          <div class="field" style="grid-column: 1 / -1;">
-            <label>或 JWT Token（可选，填写则优先使用 Authorization: Bearer）</label>
-            <input id="qwJwt" class="input" type="password" placeholder="可选：留空则使用上方 API Key" />
-          </div>
+          <div id="liveErrorBox" class="notice notice-danger hidden" style="margin-top:10px;margin-bottom:0;"></div>
         </div>
-        <div class="btn-row" style="margin-top:14px;">
-          <button id="fetchLiveBtn" class="btn btn-primary">⚡ 立即拉取和风 72 小时逐小时天气</button>
-          <button id="clearCacheBtn" class="btn btn-secondary">清除天气缓存</button>
-        </div>
-        <div id="liveErrorBox" class="alert alert-danger hidden" style="margin-top:12px;margin-bottom:0;"></div>
       </div>
     </section>
   </div>
 
-  <!-- Bottom Tab Navigation -->
+  <!-- WeChat-Style Flat Bottom Tab Bar with Clean Black-Line Icons -->
   <nav class="bottom-nav">
     <div class="bottom-nav-inner">
       <button class="nav-btn active" data-tab="plan">
-        <span class="nav-icon">🏃</span>
-        <span>推荐规划</span>
+        <span class="ic ic-lg"><svg viewBox="0 0 24 24"><circle cx="15" cy="5" r="2"/><path d="M9 11l3-2 3 2.5 3.5-1"/><path d="M12 9l-2 5.5 4 2-1.5 4.5"/><path d="M10 14.5L6.5 18"/></svg></span>
+        <span>规划</span>
       </button>
       <button class="nav-btn" data-tab="schedule">
-        <span class="nav-icon">📅</span>
-        <span>课表规则</span>
+        <span class="ic ic-lg"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3.5 9.5h17"/><path d="M8 13.5h3"/><path d="M13 13.5h3"/><path d="M8 17h5"/></svg></span>
+        <span>课表</span>
       </button>
       <button class="nav-btn" data-tab="settings">
-        <span class="nav-icon">🌤️</span>
-        <span>和风天气</span>
+        <span class="ic ic-lg"><svg viewBox="0 0 24 24"><path d="M17.5 18.5H7a4 4 0 1 1 .9-7.9A5.5 5.5 0 0 1 18.6 11.5a3.5 3.5 0 0 1-1.1 7z"/></svg></span>
+        <span>天气</span>
       </button>
     </div>
   </nav>

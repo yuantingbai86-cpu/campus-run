@@ -1,6 +1,6 @@
 /**
- * 大学生校园跑智能规划助手 · 纯前端 Web/PWA 版核心引擎
- * 零外部 CDN 依赖，国内手机/微信/Safari 秒开；支持和风天气 v1/v7、本地缓存与自定义极端天气滑块。
+ * 校园跑智能规划助手 · WeChat Flat Minimalist + Tiffany Blue Web/PWA Edition
+ * 零外部 CDN 依赖；全套极简黑线 SVG 图标；支持和风天气 v1/v7、本地缓存与自定义极端天气滑块。
  */
 (function () {
   'use strict';
@@ -12,10 +12,24 @@
   const SEVERE_KEYWORDS = ['雷', '冰雹', '暴雨', '冻雨', '暴雪', '沙尘暴', '台风', '龙卷'];
 
   const SCENARIOS = [
-    '多变天气周（含晴天 + 小雨 + 大风）',
+    '多变天气周（晴转小雨 + 大风）',
     '梅雨/期末死线周（连续降雨）',
     '盛夏高温 + 雷阵雨周'
   ];
+
+  // Minimalist 1.65px black-line SVG icon set
+  const SVG = {
+    sun: '<span class="ic ic-sm"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg></span>',
+    rain: '<span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M16.5 15.5H7.2a3.7 3.7 0 0 1-.5-7.3A5 5 0 0 1 16.4 9a3.2 3.2 0 0 1 .1 6.5z"/><path d="M9 19l-1 2M13 19l-1 2M17 19l-1 2"/></svg></span>',
+    flame: '<span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 2.5c2.5 3 5.5 6 5.5 10a5.5 5.5 0 1 1-11 0c0-2.1 1-4.2 2.5-6 .2 1.8 1.2 2.7 2.2 2.7.5-2.1 1.2-4.2.8-6.7z"/></svg></span>',
+    snow: '<span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/></svg></span>',
+    cloud: '<span class="ic ic-sm ic-muted"><svg viewBox="0 0 24 24"><path d="M17.5 18.5H7a4 4 0 1 1 .9-7.9A5.5 5.5 0 0 1 18.6 11.5a3.5 3.5 0 0 1-1.1 7z"/></svg></span>',
+    drop: '<span class="ic ic-sm ic-muted"><svg viewBox="0 0 24 24"><path d="M12 3.5S6.5 10 6.5 14a5.5 5.5 0 0 0 11 0c0-4-5.5-10.5-5.5-10.5z"/></svg></span>',
+    wind: '<span class="ic ic-sm ic-muted"><svg viewBox="0 0 24 24"><path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2 2 0 1 1-2 2"/></svg></span>',
+    alert: '<span class="ic ic-sm" style="color:currentColor;margin-top:1px;"><svg viewBox="0 0 24 24"><path d="M10.3 3.9L2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4.5"/><path d="M12 17h.01"/></svg></span>',
+    trash: '<span class="ic ic-sm" style="color:currentColor;"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l1 13h9l1-13"/></svg></span>',
+    pin: '<span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span>'
+  };
 
   const CITIES = [
     { name: '北京', lat: 39.90, lon: 116.41 },
@@ -41,10 +55,16 @@
   ];
 
   const PRESETS = {
-    comfort:   { id: 'comfort',   name: '☀️ 标准舒适', tempMin: 6,   tempMax: 30, idealTemp: 18, maxPrecipMm: 0.3,  maxPrecipProb: 40,  rainPreference: -60, maxWindScale: 4, maxHumidity: 85,  maxUvIndex: 7,  blockSevereHazards: true },
-    rainLover: { id: 'rainLover', name: '🌧️ 雨中浪漫', tempMin: 5,   tempMax: 32, idealTemp: 17, maxPrecipMm: 4.5,  maxPrecipProb: 100, rainPreference: 40,  maxWindScale: 5, maxHumidity: 98,  maxUvIndex: 8,  blockSevereHazards: true },
-    deadline:  { id: 'deadline',  name: '🔥 期末死线', tempMin: -5,  tempMax: 37, idealTemp: 18, maxPrecipMm: 10.0, maxPrecipProb: 100, rainPreference: 0,   maxWindScale: 7, maxHumidity: 100, maxUvIndex: 12, blockSevereHazards: true },
-    coldHero:  { id: 'coldHero',  name: '❄️ 抗冻达人', tempMin: -10, tempMax: 26, idealTemp: 12, maxPrecipMm: 1.0,  maxPrecipProb: 60,  rainPreference: -20, maxWindScale: 6, maxHumidity: 85,  maxUvIndex: 7,  blockSevereHazards: true }
+    comfort:   { id: 'comfort',   icon: 'sun',   name: '标准舒适', tempMin: 6,   tempMax: 30, idealTemp: 18, maxPrecipMm: 0.3,  maxPrecipProb: 40,  rainPreference: -60, maxWindScale: 4, maxHumidity: 85,  maxUvIndex: 7,  blockSevereHazards: true },
+    rainLover: { id: 'rainLover', icon: 'rain',  name: '雨中浪漫', tempMin: 5,   tempMax: 32, idealTemp: 17, maxPrecipMm: 4.5,  maxPrecipProb: 100, rainPreference: 40,  maxWindScale: 5, maxHumidity: 98,  maxUvIndex: 8,  blockSevereHazards: true },
+    deadline:  { id: 'deadline',  icon: 'flame', name: '期末死线', tempMin: -5,  tempMax: 37, idealTemp: 18, maxPrecipMm: 10.0, maxPrecipProb: 100, rainPreference: 0,   maxWindScale: 7, maxHumidity: 100, maxUvIndex: 12, blockSevereHazards: true },
+    coldHero:  { id: 'coldHero',  icon: 'snow',  name: '抗冻达人', tempMin: -10, tempMax: 26, idealTemp: 12, maxPrecipMm: 1.0,  maxPrecipProb: 60,  rainPreference: -20, maxWindScale: 6, maxHumidity: 85,  maxUvIndex: 7,  blockSevereHazards: true }
+  };
+
+  const TAB_TITLES = {
+    plan: '校园跑规划',
+    schedule: '课表与规则',
+    settings: '天气设置'
   };
 
   const state = {
@@ -52,7 +72,7 @@
     activePreset: 'comfort',
     slidersExpanded: true,
     diagExpanded: false,
-    weatherMode: 'mock', // 'mock' | 'live'
+    weatherMode: 'mock',
     scenarioIdx: 0,
     cityIndex: 0,
     cityName: CITIES[0].name,
@@ -85,7 +105,6 @@
   const $ = (id) => document.getElementById(id);
 
   function parseIsoSafe(isoStr) {
-    // 兼容 iOS Safari，安全解析无秒数或带时区偏移的 ISO-8601 时间
     const m = String(isoStr || '').trim().match(
       /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/
     );
@@ -131,7 +150,7 @@
         events: state.events
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch (_) { /* ignore private browsing quota errors */ }
+    } catch (_) { /* ignore */ }
   }
 
   function loadState() {
@@ -145,7 +164,7 @@
         if (saved[k] !== undefined) state[k] = saved[k];
       });
       if (Array.isArray(saved.events) && saved.events.length) state.events = saved.events;
-    } catch (_) { /* ignore corrupted storage */ }
+    } catch (_) { /* ignore */ }
   }
 
   // ==================== Schedule Generation & Parsers ====================
@@ -261,7 +280,7 @@
       lines.push('BEGIN:VEVENT');
       lines.push(`UID:crp-${i}-${item.startMs}@campus-run`);
       if (isPlan) {
-        lines.push(`SUMMARY:🏃 校园跑计划 #${i + 1}（评分 ${item.totalScore}）`);
+        lines.push(`SUMMARY:校园跑计划 #${i + 1}（评分 ${item.totalScore}）`);
         lines.push(`LOCATION:${state.cityName} · 校园操场`);
         lines.push(`DESCRIPTION:${item.note} | 气温 ${item.avgTemp}°C | 降水 ${item.maxPrecipMm}mm/h | ${item.maxWindScale}级风`);
       } else {
@@ -392,7 +411,7 @@
 
   async function qwFetchJson(url, headers) {
     const resp = await fetch(url, { method: 'GET', headers });
-    if (resp.status === 401) throw new Error('鉴权失败 (401)：请检查 API Host 与 API Key / JWT 是否正确');
+    if (resp.status === 401) throw new Error('鉴权失败 (401)：请检查 API Host 与 API Key / JWT');
     if (resp.status === 403) throw new Error('无权访问 (403)：请确认和风控制台已开通逐小时预报接口');
     if (!resp.ok) throw new Error(`和风天气返回错误 HTTP ${resp.status}`);
     const data = await resp.json();
@@ -403,13 +422,12 @@
 
   async function fetchLiveQWeather() {
     const host = normalizeHost(state.qwHost);
-    if (!host) throw new Error('请先填写你的和风天气专属 API Host（例如 abcxyz.qweatherapi.com）');
+    if (!host) throw new Error('请先填写和风天气专属 API Host（例如 abcxyz.qweatherapi.com）');
     const headers = {};
     if (state.qwJwt.trim()) headers.Authorization = `Bearer ${state.qwJwt.trim()}`;
     else if (state.qwKey.trim()) headers['X-QW-Api-Key'] = state.qwKey.trim();
     else throw new Error('请先填写和风 API Key 或 JWT Token');
 
-    // Optional GeoAPI lookup if user typed a custom city/district
     const customCity = $('customCityInput').value.trim();
     if (customCity) {
       const geoUrl = `${host}/geo/v2/city/lookup?location=${encodeURIComponent(customCity)}&lang=zh&number=1`;
@@ -427,7 +445,7 @@
     try {
       const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
       if (cached && Date.now() - cached.savedAt < 30 * 60 * 1000 && Array.isArray(cached.weather)) {
-        return { weather: cached.weather, label: `${cached.label}（30min 本地缓存）` };
+        return { weather: cached.weather, label: `${cached.label}（本地缓存）` };
       }
     } catch (_) { /* ignore */ }
 
@@ -526,7 +544,7 @@
       const reasons = [], warnings = [];
       if (severe) {
         if (tolerance.blockSevereHazards) reasons.push(`高危拦截（${cond}）`);
-        else warnings.push(`⚠️ 安全警示：预报「${cond}」，注意防雷防滑！`);
+        else warnings.push(`安全警示：预报「${cond}」，务必注意防雷防滑`);
       }
       if (avgTemp < tolerance.tempMin) reasons.push(`气温偏低(${avgTemp.toFixed(1)}°C < ${tolerance.tempMin}°C)`);
       if (avgTemp > tolerance.tempMax) reasons.push(`气温偏高(${avgTemp.toFixed(1)}°C > ${tolerance.tempMax}°C)`);
@@ -574,7 +592,7 @@
       const totalScore = Number((tempScore + rainScore + windScore + humUvScore + timeScore).toFixed(1));
       const isEligible = reasons.length === 0;
       const note = isEligible
-        ? [`${cond} ${avgTemp.toFixed(1)}°C`, `${maxWindScale}级风`, maxPrecipMm >= 0.1 ? (tolerance.rainPreference > 0 ? `小雨 ${maxPrecipMm.toFixed(1)}mm/h（符合雨中跑偏好！）` : `有雨 ${maxPrecipMm.toFixed(1)}mm/h（容忍范围内可补跑）`) : '无明显降水', timeNote].filter(Boolean).join(' · ')
+        ? [`${cond} ${avgTemp.toFixed(1)}°C`, `${maxWindScale}级风`, maxPrecipMm >= 0.1 ? (tolerance.rainPreference > 0 ? `小雨 ${maxPrecipMm.toFixed(1)}mm/h（符合雨中跑偏好）` : `有雨 ${maxPrecipMm.toFixed(1)}mm/h（容忍范围内可补跑）`) : '无明显降水', timeNote].filter(Boolean).join(' · ')
         : reasons.join('；');
 
       candidates.push({
@@ -584,9 +602,9 @@
         summaryCondition: cond, isEligible, reasons, warnings, totalScore, note,
         breakdown: [
           { k: '温度', v: Number(tempScore.toFixed(1)), m: 30 },
-          { k: '降水/雨天', v: Number(rainScore.toFixed(1)), m: 25 },
+          { k: '降水', v: Number(rainScore.toFixed(1)), m: 25 },
           { k: '风力', v: Number(windScore.toFixed(1)), m: 15 },
-          { k: '湿热防晒', v: Number(humUvScore.toFixed(1)), m: 15 },
+          { k: '湿热', v: Number(humUvScore.toFixed(1)), m: 15 },
           { k: '时段', v: Number(timeScore.toFixed(1)), m: 15 }
         ]
       });
@@ -614,16 +632,16 @@
     if (!candidates.length) {
       rushAlert = '当前课表在预报期内没有满足单次耗时的连续空闲时间，可调小单次耗时或通勤缓冲。';
     } else if (!eligible.length) {
-      rushAlert = '🚨 所有空闲窗口均被你的「极端天气滑块」拦截！若本周校园跑快截止了，点一下「🔥 期末死线」或向右拖动降水量滑块即可解锁！';
+      rushAlert = '所有空闲窗口均被当前滑块拦截。如本周校园跑临近截止，可切换「期末死线」或向右拖动降水量滑块解锁窗口。';
     } else {
       const days = Array.from(new Set(candidates.map((c) => dayKey(c.startMs)))).sort();
       const d0 = days[0];
       const d0Elig = eligible.filter((c) => dayKey(c.startMs) === d0);
       const laterElig = eligible.filter((c) => dayKey(c.startMs) > d0);
       if (d0Elig.length && !laterElig.length) {
-        rushAlert = `⚡ 抢跑预警：后两天天气恶化已无合适窗口！建议务必抓住今天 ${d0Elig[0].timeRange}（${d0Elig[0].totalScore}分）先跑一次。`;
+        rushAlert = `抢跑预警：后两天天气恶化已无合适窗口，建议抓住今天 ${d0Elig[0].timeRange}（${d0Elig[0].totalScore}分）先跑一次。`;
       } else if (d0Elig.length && laterElig.length && d0Elig[0].totalScore - laterElig[0].totalScore >= 12) {
-        rushAlert = `⚡ 抢跑建议：今天 ${d0Elig[0].timeRange} 条件显著优于后两天（${d0Elig[0].totalScore}分 vs ${laterElig[0].totalScore}分），建议优先今天打卡！`;
+        rushAlert = `天气提醒：今天 ${d0Elig[0].timeRange} 条件优于后两天（${d0Elig[0].totalScore}分 vs ${laterElig[0].totalScore}分），建议优先今天打卡。`;
       }
     }
 
@@ -632,7 +650,7 @@
 
   // ==================== Rendering ====================
   function precipLabel(mm) {
-    if (mm === 0) return '滴雨不沾';
+    if (mm === 0) return '无雨';
     if (mm <= 0.5) return '毛毛雨';
     if (mm <= 2.5) return '小雨可跑';
     if (mm <= 8) return '中雨照跑';
@@ -644,13 +662,15 @@
     if (v < 0) return '偏爱晴天';
     if (v === 0) return '佛系补跑';
     if (v <= 25) return '微雨加分';
-    return '雨中浪漫派!';
+    return '爱雨中跑';
   }
 
   function renderChart(plan) {
     const weather = state.weather;
     if (!weather.length) return;
-    const W = 720, H = 200, padL = 38, padR = 38, padT = 18, padB = 28;
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const tempStroke = isDark ? '#e5e5e5' : '#191919';
+    const W = 700, H = 186, padL = 34, padR = 34, padT = 16, padB = 26;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const t0 = weather[0].timeMs, tSpan = Math.max(1, weather[weather.length - 1].timeMs - t0);
     const xOf = (ms) => padL + ((ms - t0) / tSpan) * plotW;
@@ -665,16 +685,16 @@
 
     const recRects = plan.selected.map((s, i) => {
       const x1 = xOf(s.startMs), x2 = Math.max(x1 + 10, xOf(s.endMs));
-      return `<rect x="${x1.toFixed(1)}" y="${padT}" width="${(x2 - x1).toFixed(1)}" height="${plotH}" fill="#10b981" opacity="0.22" stroke="#059669" stroke-width="1"/>`
-        + `<text x="${(x1 + 2).toFixed(1)}" y="${padT + 12}" fill="#059669" font-size="12" font-weight="700">#${i + 1}</text>`;
+      return `<rect x="${x1.toFixed(1)}" y="${padT}" width="${(x2 - x1).toFixed(1)}" height="${plotH}" fill="#0abab5" opacity="0.18" stroke="#0abab5" stroke-width="0.8"/>`
+        + `<text x="${(x1 + 3).toFixed(1)}" y="${padT + 12}" fill="#07908c" font-size="11" font-weight="600">#${i + 1}</text>`;
     }).join('');
 
-    const barW = Math.max(3, plotW / weather.length - 1.5);
+    const barW = Math.max(3, plotW / weather.length - 1.8);
     const rainBars = weather.map((w) => {
       if (w.precipMm <= 0) return '';
       const x = xOf(w.timeMs) - barW / 2;
       const y = yPrecip(w.precipMm);
-      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${(padT + plotH - y).toFixed(1)}" fill="#3b82f6" opacity="0.55" rx="1"/>`;
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${(padT + plotH - y).toFixed(1)}" fill="#81d8d0" opacity="0.78" rx="1"/>`;
     }).join('');
 
     const tempPts = weather.map((w) => `${xOf(w.timeMs).toFixed(1)},${yTemp(w.temp).toFixed(1)}`).join(' ');
@@ -686,19 +706,19 @@
       const w = weather[i];
       const d = new Date(w.timeMs);
       const label = d.getHours() === 0 ? `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}` : `${pad2(d.getHours())}:00`;
-      xTicks.push(`<text x="${xOf(w.timeMs).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="12">${label}</text>`);
+      xTicks.push(`<text x="${xOf(w.timeMs).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="11">${label}</text>`);
     }
 
     $('chartWrap').innerHTML = `
-      <svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:480px;height:auto;display:block;">
-        <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--border)" />
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:460px;height:auto;display:block;">
+        <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--border)" stroke-width="0.8" />
         ${recRects}
         ${rainBars}
-        <line x1="${padL}" y1="${yPThresh.toFixed(1)}" x2="${W - padR}" y2="${yPThresh.toFixed(1)}" stroke="#3b82f6" stroke-dasharray="4 3" stroke-width="1.2" />
-        <text x="${W - padR - 2}" y="${Math.max(padT + 12, yPThresh - 4).toFixed(1)}" text-anchor="end" fill="#3b82f6" font-size="12">降水上限 ${state.tolerance.maxPrecipMm.toFixed(1)}mm</text>
-        <polyline fill="none" stroke="#ef4444" stroke-width="2.2" points="${tempPts}" />
-        <text x="${padL - 5}" y="${padT + 10}" text-anchor="end" fill="var(--muted)" font-size="12">${Math.round(maxT)}°</text>
-        <text x="${padL - 5}" y="${padT + plotH}" text-anchor="end" fill="var(--muted)" font-size="12">${Math.round(minT)}°</text>
+        <line x1="${padL}" y1="${yPThresh.toFixed(1)}" x2="${W - padR}" y2="${yPThresh.toFixed(1)}" stroke="#0abab5" stroke-dasharray="3 3" stroke-width="1" />
+        <text x="${W - padR - 2}" y="${Math.max(padT + 11, yPThresh - 4).toFixed(1)}" text-anchor="end" fill="#07908c" font-size="11">降水上限 ${state.tolerance.maxPrecipMm.toFixed(1)}mm</text>
+        <polyline fill="none" stroke="${tempStroke}" stroke-width="1.65" points="${tempPts}" />
+        <text x="${padL - 5}" y="${padT + 9}" text-anchor="end" fill="var(--muted)" font-size="11">${Math.round(maxT)}°</text>
+        <text x="${padL - 5}" y="${padT + plotH}" text-anchor="end" fill="var(--muted)" font-size="11">${Math.round(minT)}°</text>
         ${xTicks.join('')}
       </svg>`;
   }
@@ -715,8 +735,8 @@
     $('slHumidity').value = t.maxHumidity;
     $('chkSevere').checked = t.blockSevereHazards;
 
-    $('valPrecip').textContent = `${t.maxPrecipMm.toFixed(1)} mm/h（${precipLabel(t.maxPrecipMm)}）`;
-    $('valRainPref').textContent = `${t.rainPreference > 0 ? '+' : ''}${t.rainPreference}（${rainPrefLabel(t.rainPreference)}）`;
+    $('valPrecip').textContent = `${t.maxPrecipMm.toFixed(1)} mm/h · ${precipLabel(t.maxPrecipMm)}`;
+    $('valRainPref').textContent = `${t.rainPreference > 0 ? '+' : ''}${t.rainPreference} · ${rainPrefLabel(t.rainPreference)}`;
     $('valProb').textContent = `${t.maxPrecipProb}%`;
     $('valWind').textContent = `${t.maxWindScale} 级`;
     $('valTempMin').textContent = `${t.tempMin}°C`;
@@ -736,16 +756,16 @@
     const plan = planRuns();
     state.lastPlan = plan;
 
-    $('heroSubtitle').textContent = `📍 ${state.cityName} · ${state.weatherSourceLabel}`;
+    $('topbarCity').textContent = state.cityName;
     $('weatherStatus').textContent = `当前数据源：${state.weatherSourceLabel}（${state.weather.length} 小时逐小时预报）`;
-    $('coordReadout').textContent = `当前坐标：${Number(state.lat).toFixed(2)}, ${Number(state.lon).toFixed(2)}`;
+    $('coordReadout').textContent = `坐标 ${Number(state.lat).toFixed(2)}, ${Number(state.lon).toFixed(2)}`;
     $('kpiEvents').textContent = state.events.length;
     $('kpiEligible').textContent = plan.eligibleCount;
     $('kpiBlocked').textContent = plan.blockedCount;
 
-    // Presets
+    // Presets with clean black-line icons
     $('presetGrid').innerHTML = Object.values(PRESETS).map((p) => (
-      `<button data-preset="${p.id}" class="preset-btn ${state.activePreset === p.id ? 'active' : ''}">${p.name}</button>`
+      `<button data-preset="${p.id}" class="preset-btn ${state.activePreset === p.id ? 'active' : ''}">${SVG[p.icon]}<span>${p.name}</span></button>`
     )).join('');
     document.querySelectorAll('.preset-btn').forEach((btn) => {
       btn.onclick = () => {
@@ -761,38 +781,40 @@
     const alertEl = $('rushAlert');
     if (plan.rushAlert) {
       alertEl.classList.remove('hidden');
-      alertEl.className = `alert ${plan.eligibleCount === 0 ? 'alert-danger' : 'alert-warn'}`;
-      alertEl.textContent = plan.rushAlert;
+      alertEl.className = `notice ${plan.eligibleCount === 0 ? 'notice-danger' : 'notice-warn'}`;
+      alertEl.innerHTML = `${SVG.alert}<span>${plan.rushAlert}</span>`;
     } else {
       alertEl.classList.add('hidden');
     }
 
     renderChart(plan);
 
-    // Recommendations
-    $('recTitle').textContent = `🏆 为你精选的最佳校园跑时间（目标 ${state.rules.targetRuns} 次）`;
+    // Recommendations (WeChat Flat List Style)
+    $('recTitle').textContent = `推荐校园跑时间（目标 ${state.rules.targetRuns} 次）`;
     if (!plan.selected.length) {
-      $('recCards').innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;color:var(--muted);">暂无符合当前滑块阈值的窗口，可试试点「🔥 期末死线」或向右滑动降水量滑块。</div>`;
+      $('recCards').innerHTML = `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:13px;">暂无符合当前滑块阈值的窗口，可切换「期末死线」或向右滑动降水量滑块。</div>`;
     } else {
       $('recCards').innerHTML = plan.selected.map((s, idx) => `
-        <article class="rec-card">
+        <article class="rec-item">
           <div class="rec-top">
-            <div>
-              <div class="rec-date">第 ${idx + 1} 场 · ${s.dateBadge}</div>
-              <div class="rec-time">⏰ ${s.timeRange}</div>
+            <div class="rec-main">
+              <div class="rec-rank">0${idx + 1}</div>
+              <div>
+                <div class="rec-time">${s.timeRange}</div>
+                <div class="rec-date">${s.dateBadge}</div>
+              </div>
             </div>
-            <div class="score-badge">
-              <div class="score-num">${s.totalScore}</div>
-              <div class="score-lbl">综合分</div>
+            <div class="rec-score">
+              <span class="score-num">${s.totalScore}</span><span class="score-unit">分</span>
             </div>
           </div>
-          <div class="weather-strip">
-            <span>🌤️ ${s.summaryCondition} ${s.avgTemp}°C (体感 ${s.avgFeels}°C)</span>
-            <span>🌧️ ${s.maxPrecipMm}mm/h (${s.maxPrecipProb}%)</span>
-            <span>💨 ${s.maxWindScale}级 · 💧 ${s.avgHumidity}%</span>
+          <div class="meta-line">
+            <span class="meta-piece">${SVG.cloud}${s.summaryCondition} ${s.avgTemp}°C（体感 ${s.avgFeels}°C）</span>
+            <span class="meta-piece">${SVG.drop}${s.maxPrecipMm}mm/h (${s.maxPrecipProb}%)</span>
+            <span class="meta-piece">${SVG.wind}${s.maxWindScale}级 · 湿度 ${s.avgHumidity}%</span>
           </div>
-          <div class="note-pill">💡 ${s.note}</div>
-          ${s.warnings.map((w) => `<div class="warn-pill">• ${w}</div>`).join('')}
+          <div class="note-line">${s.note}</div>
+          ${s.warnings.map((w) => `<div class="warn-line">${SVG.alert}<span>${w}</span></div>`).join('')}
           <div class="chips">
             ${s.breakdown.map((b) => `<span class="chip">${b.k} ${b.v}/${b.m}</span>`).join('')}
           </div>
@@ -801,30 +823,30 @@
     }
 
     // Diagnostics
-    $('diagTitle').textContent = `🔍 全部空闲窗口诊断（共 ${plan.candidates.length} 个）`;
+    $('diagTitle').textContent = `全部空闲窗口诊断（${plan.candidates.length} 个）`;
     $('diagList').innerHTML = plan.candidates.map((c) => `
       <div class="list-row">
         <div>
-          <strong>${c.dateBadge} ${c.timeRange}</strong>
-          <span style="color:var(--muted);margin-left:8px;font-size:12px;">${c.summaryCondition} · ${c.avgTemp}°C · 降水${c.maxPrecipMm}mm/h · ${c.maxWindScale}级</span>
+          <div class="row-title">${c.dateBadge} ${c.timeRange}</div>
+          <div class="row-sub">${c.summaryCondition} · ${c.avgTemp}°C · 降水 ${c.maxPrecipMm}mm/h · ${c.maxWindScale}级</div>
         </div>
-        <div class="${c.isEligible ? 'badge-ok' : 'badge-block'}">${c.isEligible ? '✅ ' + c.totalScore + '分' : '🚫 ' + c.note}</div>
+        <div class="${c.isEligible ? 'status-ok' : 'status-block'}">${c.isEligible ? c.totalScore + ' 分' : c.note}</div>
       </div>
     `).join('');
 
     // Schedule List
-    $('schedCountTitle').textContent = `📚 当前课表日程（${state.events.length} 节）`;
+    $('schedCountTitle').textContent = `当前课表（${state.events.length} 节）`;
     $('scheduleList').innerHTML = state.events.length
       ? state.events.map((ev, i) => `
         <div class="list-row">
           <div>
-            <strong>${ev.title}</strong>
-            <div style="font-size:12px;color:var(--muted);">${fmtDate(ev.startMs)} ${fmtRange(ev.startMs, ev.endMs)} · ${ev.location || '-'}</div>
+            <div class="row-title">${ev.title}</div>
+            <div class="row-sub">${fmtDate(ev.startMs)} ${fmtRange(ev.startMs, ev.endMs)} · ${ev.location || '-'}</div>
           </div>
-          <button data-del="${i}" class="btn btn-danger-ghost del-ev">删除</button>
+          <button data-del="${i}" class="del-btn del-ev" aria-label="删除">${SVG.trash}</button>
         </div>
       `).join('')
-      : `<div style="color:var(--muted);font-size:13px;padding:8px 0;">当前没有日程，所有校园跑有效时段均视为空闲。</div>`;
+      : `<div class="panel-pad" style="color:var(--muted);font-size:13px;">当前没有日程，所有校园跑有效时段均视为空闲。</div>`;
 
     document.querySelectorAll('.del-ev').forEach((btn) => {
       btn.onclick = () => {
@@ -834,18 +856,16 @@
       };
     });
 
-    // Mode toggle styles
     const isMock = state.weatherMode === 'mock';
     $('modeMockBtn').className = `btn ${isMock ? 'btn-primary' : 'btn-secondary'}`;
     $('modeLiveBtn').className = `btn ${!isMock ? 'btn-primary' : 'btn-secondary'}`;
     $('mockConfigCard').classList.toggle('hidden', !isMock);
     $('liveConfigCard').classList.toggle('hidden', isMock);
-    $('quickScenario').classList.toggle('hidden', !isMock);
+    $('quickScenarioWrap').classList.toggle('hidden', !isMock);
   }
 
   // ==================== Event Wiring ====================
   function initUI() {
-    // Populate cities dropdown
     $('selCity').innerHTML = CITIES.map((c, idx) => `<option value="${idx}">${c.name} (${c.lat}, ${c.lon})</option>`).join('');
     $('selCity').value = String(state.cityIndex);
     $('quickScenario').value = String(state.scenarioIdx);
@@ -854,24 +874,23 @@
     $('qwKey').value = state.qwKey;
     $('qwJwt').value = state.qwJwt;
 
-    // Default datetime inputs for manual add
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
     $('addStart').value = `${todayStr}T14:00`;
     $('addEnd').value = `${todayStr}T15:40`;
 
-    // Theme
-    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (localStorage.getItem('crp_theme') === 'dark' || (!localStorage.getItem('crp_theme') && prefersDark)) {
+    // Light mode default like WeChat; respects explicit user choice
+    const savedTheme = localStorage.getItem('crp_theme');
+    if (savedTheme === 'dark') {
       document.documentElement.setAttribute('data-theme', 'dark');
     }
     $('themeToggle').onclick = () => {
       const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('crp_theme', next);
+      renderAll();
     };
 
-    // Sliders
     const bindSlider = (id, field, parseFn) => {
       $(id).oninput = (e) => {
         state.tolerance[field] = parseFn(e.target.value);
@@ -900,22 +919,24 @@
     $('toggleSlidersBtn').onclick = () => {
       state.slidersExpanded = !state.slidersExpanded;
       $('slidersBody').classList.toggle('hidden', !state.slidersExpanded);
-      $('toggleSlidersBtn').textContent = state.slidersExpanded ? '收起 ▲' : '展开 ▼';
-    };
-    $('toggleDiagBtn').onclick = () => {
-      state.diagExpanded = !state.diagExpanded;
-      $('diagList').classList.toggle('hidden', !state.diagExpanded);
-      $('diagChevron').textContent = state.diagExpanded ? '收起 ▲' : '展开查看 ▼';
+      $('toggleSlidersBtn').textContent = state.slidersExpanded ? '收起' : '展开';
     };
 
-    // Rules
+    const toggleDiag = () => {
+      state.diagExpanded = !state.diagExpanded;
+      $('diagList').classList.toggle('hidden', !state.diagExpanded);
+      $('diagHint').classList.toggle('hidden', state.diagExpanded);
+      $('diagChevron').textContent = state.diagExpanded ? '收起' : '展开';
+    };
+    $('toggleDiagBtn').onclick = toggleDiag;
+    $('diagHint').onclick = toggleDiag;
+
     $('slDuration').oninput = (e) => { state.rules.durationMinutes = Number(e.target.value); saveState(); renderAll(); };
     $('slBuffer').oninput = (e) => { state.rules.commuteBufferMinutes = Number(e.target.value); saveState(); renderAll(); };
     $('slTargetRuns').oninput = (e) => { state.rules.targetRuns = Number(e.target.value); saveState(); renderAll(); };
     $('selPeriod').onchange = (e) => { state.rules.preferredPeriod = e.target.value; saveState(); renderAll(); };
     $('chkMeal').onchange = (e) => { state.rules.avoidPostMeal = e.target.checked; saveState(); renderAll(); };
 
-    // Schedule import & manual add
     $('scheduleFileInput').onchange = (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -929,10 +950,10 @@
         if (parsed.length) {
           state.events = parsed;
           saveState();
-          fb.textContent = `✅ 成功解析并导入 ${parsed.length} 节课程/日程（已保存到本地浏览器）！`;
+          fb.textContent = `已导入 ${parsed.length} 节课程/日程，并保存到本地浏览器。`;
           renderAll();
         } else {
-          fb.textContent = '⚠️ 未在当前预报 72 小时范围内匹配到有效日程，请检查文件日期范围。';
+          fb.textContent = '未在当前预报 72 小时范围内匹配到有效日程，请检查日期范围。';
         }
       };
       reader.readAsText(file, 'utf-8');
@@ -944,14 +965,9 @@
       renderAll();
     };
     $('downloadSampleIcsBtn').onclick = () => {
-      const sample = generateSampleSchedule();
-      downloadFile(buildIcsString(sample, false), 'sample_university_schedule.ics', 'text/calendar;charset=utf-8');
+      downloadFile(buildIcsString(generateSampleSchedule(), false), 'sample_university_schedule.ics', 'text/calendar;charset=utf-8');
     };
-    $('clearEventsBtn').onclick = () => {
-      state.events = [];
-      saveState();
-      renderAll();
-    };
+    $('clearEventsBtn').onclick = () => { state.events = []; saveState(); renderAll(); };
     $('addEventBtn').onclick = () => {
       const title = $('addTitle').value.trim() || '自定义日程';
       const location = $('addLoc').value.trim();
@@ -969,13 +985,12 @@
     };
     $('exportIcsBtn').onclick = () => {
       if (!state.lastPlan || !state.lastPlan.selected.length) {
-        alert('当前暂无可导出的推荐窗口，请先调整滑块解锁窗口！');
+        alert('当前暂无可导出的推荐窗口，请先调整滑块解锁窗口。');
         return;
       }
       downloadFile(buildIcsString(state.lastPlan.selected, true), 'campus_run_plan.ics', 'text/calendar;charset=utf-8');
     };
 
-    // Weather mode & settings
     const applyMock = (idx) => {
       state.weatherMode = 'mock';
       state.scenarioIdx = Number(idx);
@@ -1008,19 +1023,19 @@
         alert('当前浏览器不支持定位，请直接选择上方城市。');
         return;
       }
-      $('gpsBtn').textContent = '📍 正在获取定位...';
+      $('gpsBtn').innerHTML = `${SVG.pin}定位中...`;
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           state.lat = Number(pos.coords.latitude.toFixed(2));
           state.lon = Number(pos.coords.longitude.toFixed(2));
           state.cityName = `当前位置 (${state.lat}, ${state.lon})`;
-          $('gpsBtn').textContent = '📍 浏览器自动定位我的学校';
+          $('gpsBtn').innerHTML = `${SVG.pin}自动定位学校`;
           saveState();
           renderAll();
         },
         () => {
-          $('gpsBtn').textContent = '📍 浏览器自动定位我的学校';
-          alert('未获得定位权限（需 HTTPS 网站并允许定位），你也可以直接选择城市。');
+          $('gpsBtn').innerHTML = `${SVG.pin}自动定位学校`;
+          alert('未获得定位权限（需 HTTPS 并允许浏览器定位），可直接选择城市。');
         },
         { timeout: 8000 }
       );
@@ -1033,7 +1048,7 @@
     $('fetchLiveBtn').onclick = async () => {
       const errBox = $('liveErrorBox');
       errBox.classList.add('hidden');
-      $('fetchLiveBtn').textContent = '⏳ 正在请求和风天气...';
+      $('fetchLiveBtn').textContent = '正在拉取和风天气...';
       try {
         const res = await fetchLiveQWeather();
         state.weatherMode = 'live';
@@ -1041,12 +1056,12 @@
         state.weatherSourceLabel = res.label;
         saveState();
         renderAll();
-        alert(`✅ 成功更新 ${state.cityName} 未来 ${res.weather.length} 小时天气！`);
+        alert(`已更新 ${state.cityName} 未来 ${res.weather.length} 小时天气`);
       } catch (err) {
-        errBox.textContent = `❌ ${err.message || '请求失败，请检查和风 API Host / Key 及网络'}`;
+        errBox.textContent = err.message || '请求失败，请检查和风 API Host / Key 及网络';
         errBox.classList.remove('hidden');
       } finally {
-        $('fetchLiveBtn').textContent = '⚡ 立即拉取和风 72 小时逐小时天气';
+        $('fetchLiveBtn').textContent = '拉取和风 72 小时天气';
       }
     };
 
@@ -1054,14 +1069,14 @@
       Object.keys(localStorage).forEach((k) => {
         if (k.startsWith(WEATHER_CACHE_PREFIX)) localStorage.removeItem(k);
       });
-      alert('已清除本地天气缓存，下次拉取将获取最新数据。');
+      alert('已清除本地天气缓存。');
     };
 
-    // Bottom Tab Navigation
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.onclick = () => {
         const target = btn.dataset.tab;
         state.activeTab = target;
+        $('topbarTitle').textContent = TAB_TITLES[target] || '校园跑规划';
         ['plan', 'schedule', 'settings'].forEach((t) => {
           $(`tab-${t}`).classList.toggle('hidden', t !== target);
         });
