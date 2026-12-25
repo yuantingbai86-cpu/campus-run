@@ -1104,4 +1104,125 @@ input[type="range"]::-moz-range-thumb {
 
 .nav-btn.active .ic { color: var(--primary); }
 
+/* Daily Check-in Big Button Panel */
+.checkin-panel {
+  margin-top: 8px;
+  padding: 12px 16px 14px;
+}
+
+.checkin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.checkin-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.checkin-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.checkin-sub {
+  font-size: 12px;
+  color: var(--primary-dark);
+  background: var(--primary-soft);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkin-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.btn-checkin-big {
+  width: 100%;
+  height: 46px;
+  border-radius: 8px;
+  border: 0.5px solid var(--primary);
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.08s ease;
+}
+
+.btn-checkin-big .ic {
+  color: #ffffff;
+}
+
+.btn-checkin-big:active:not(:disabled) {
+  opacity: 0.88;
+  transform: scale(0.99);
+}
+
+.btn-checkin-big.is-done {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary-dark);
+  cursor: default;
+}
+
+.btn-checkin-big.is-done .ic {
+  display: none;
+}
+
+/* Daily Weather Refresh Reminder */
+.refresh-banner {
+  margin-top: 8px;
+  padding: 10px 16px;
+  background: var(--card);
+  border-top: 0.5px solid var(--border);
+  border-bottom: 0.5px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.refresh-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-sub);
+  line-height: 1.45;
+}
+
+.refresh-banner-text .ic {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.meta-time {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 4px;
+}
+
+.tag-item.is-tiffany {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary-dark);
+}
+
 .hidden { display: none !important; }

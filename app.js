@@ -85,7 +85,10 @@
     guideDismissed: false,
     prefsTouched: false,
     scenarioIdx: 0,
-    forecastDays: 7,
+    forecastDays: 3,
+    forecastDaysUserPicked: false,
+    lastWeatherRefreshDate: '',
+    lastWeatherRefreshAt: 0,
     // Region selection (Province -> City -> District), empty by default
     provinceName: '',
     cityName: '',
@@ -105,6 +108,9 @@
     autoWeekCount: true,
     allowedWeekdays: [1, 2, 3, 4, 5, 6, 0],
     excludedDates: [],
+    activityRunDates: [],
+    dailyCheckIns: {},
+    completedSlotStarts: [],
     manualSelectedStarts: [],
     tolerance: Object.assign({}, PRESETS.comfort),
     rules: {
@@ -112,6 +118,8 @@
       validEndHour: 22,
       durationMinutes: 60,
       commuteBufferMinutes: 15,
+      schoolMaxRunsPerDay: 1,
+      desiredMaxRunsPerDay: 1,
       targetRuns: 3,
       preferredPeriod: '傍晚优先',
       avoidPostMeal: true
@@ -124,6 +132,94 @@
     lastPlan: null,
     lastMacro: null
   };
+
+  function todayKey() {
+    return dayKey(Date.now());
+  }
+
+  function isActivityRunDay(dk) {
+    return Array.isArray(state.activityRunDates) && state.activityRunDates.includes(dk);
+  }
+
+  function getDaySchoolMax(dk) {
+    const base = Math.max(1, Math.min(4, Number(state.rules.schoolMaxRunsPerDay) || 1));
+    return base + (isActivityRunDay(dk) ? 1 : 0);
+  }
+
+  function getDayPlanMax(dk) {
+    const schoolMax = getDaySchoolMax(dk);
+    const desiredBase = Math.max(1, Math.min(4, Number(state.rules.desiredMaxRunsPerDay) || 1));
+    const desired = desiredBase + (isActivityRunDay(dk) ? 1 : 0);
+    return Math.min(schoolMax, desired);
+  }
+
+  function getDayDoneCount(dk) {
+    if (!state.dailyCheckIns || typeof state.dailyCheckIns !== 'object') return 0;
+    return Math.max(0, Number(state.dailyCheckIns[dk]) || 0);
+  }
+
+  function pruneOldCheckInsAndSlots() {
+    const nowMs = Date.now();
+    if (Array.isArray(state.completedSlotStarts)) {
+      state.completedSlotStarts = state.completedSlotStarts.filter((ms) => Number.isFinite(ms) && ms >= nowMs - 7 * 86400000);
+    } else {
+      state.completedSlotStarts = [];
+    }
+    if (Array.isArray(state.manualSelectedStarts)) {
+      state.manualSelectedStarts = state.manualSelectedStarts.filter((ms) => Number.isFinite(ms) && ms >= nowMs);
+    } else {
+      state.manualSelectedStarts = [];
+    }
+  }
+
+  function recordRunCheckIn(dk, slotStartMs = null) {
+    const targetDay = dk || todayKey();
+    if (!state.dailyCheckIns || typeof state.dailyCheckIns !== 'object') state.dailyCheckIns = {};
+    if (!Array.isArray(state.completedSlotStarts)) state.completedSlotStarts = [];
+
+    if (slotStartMs !== null) {
+      if (state.completedSlotStarts.includes(slotStartMs)) return false;
+      state.completedSlotStarts.push(slotStartMs);
+      state.manualSelectedStarts = state.manualSelectedStarts.filter((x) => x !== slotStartMs);
+    }
+
+    const done = getDayDoneCount(targetDay);
+    const schoolMax = getDaySchoolMax(targetDay);
+    if (done >= schoolMax) {
+      // Already hit school daily max; just ensure remaining cards on this day are cleared
+      state.manualSelectedStarts = state.manualSelectedStarts.filter((x) => dayKey(x) !== targetDay);
+      saveState();
+      renderAll();
+      return false;
+    }
+
+    state.dailyCheckIns[targetDay] = done + 1;
+    state.semesterCompletedRuns = Math.min(state.semesterTotalRuns, Number(state.semesterCompletedRuns) + 1);
+    if (state.dailyCheckIns[targetDay] >= schoolMax) {
+      state.manualSelectedStarts = state.manualSelectedStarts.filter((x) => dayKey(x) !== targetDay);
+    }
+    saveState();
+    renderAll();
+    return true;
+  }
+
+  function undoDayCheckIn(dk) {
+    const targetDay = dk || todayKey();
+    const done = getDayDoneCount(targetDay);
+    if (done <= 0) return;
+    state.dailyCheckIns[targetDay] = done - 1;
+    if (state.dailyCheckIns[targetDay] <= 0) delete state.dailyCheckIns[targetDay];
+    state.semesterCompletedRuns = Math.max(0, Number(state.semesterCompletedRuns) - 1);
+    // Remove the most recently marked completed slot on targetDay (if any)
+    for (let i = state.completedSlotStarts.length - 1; i >= 0; i--) {
+      if (dayKey(state.completedSlotStarts[i]) === targetDay) {
+        state.completedSlotStarts.splice(i, 1);
+        break;
+      }
+    }
+    saveState();
+    renderAll();
+  }
 
   function parseIsoSafe(isoStr) {
     const m = String(isoStr || '').trim().match(
@@ -176,7 +272,7 @@
 
   function buildBackupPayload() {
     return {
-      version: 3,
+      version: 4,
       exportedAt: new Date().toISOString(),
       activePreset: state.activePreset,
       previewMode: state.previewMode,
@@ -184,6 +280,9 @@
       prefsTouched: state.prefsTouched,
       scenarioIdx: state.scenarioIdx,
       forecastDays: state.forecastDays,
+      forecastDaysUserPicked: state.forecastDaysUserPicked,
+      lastWeatherRefreshDate: state.lastWeatherRefreshDate,
+      lastWeatherRefreshAt: state.lastWeatherRefreshAt,
       provinceName: state.provinceName,
       cityName: state.cityName,
       districtName: state.districtName,
@@ -201,6 +300,9 @@
       autoWeekCount: state.autoWeekCount,
       allowedWeekdays: state.allowedWeekdays,
       excludedDates: state.excludedDates,
+      activityRunDates: state.activityRunDates,
+      dailyCheckIns: state.dailyCheckIns,
+      completedSlotStarts: state.completedSlotStarts,
       manualSelectedStarts: state.manualSelectedStarts,
       tolerance: state.tolerance,
       rules: state.rules,
@@ -213,18 +315,28 @@
     if (saved.tolerance) state.tolerance = Object.assign({}, PRESETS.comfort, saved.tolerance);
     if (saved.rules) state.rules = Object.assign({}, state.rules, saved.rules);
     [
-      'activePreset', 'previewMode', 'guideDismissed', 'prefsTouched', 'scenarioIdx', 'forecastDays',
+      'activePreset', 'previewMode', 'guideDismissed', 'prefsTouched', 'scenarioIdx',
+      'forecastDaysUserPicked', 'lastWeatherRefreshDate', 'lastWeatherRefreshAt',
       'provinceName', 'cityName', 'districtName', 'lat', 'lon',
       'qwHost', 'qwKey', 'qwJwt', 'liveWeatherLabel',
       'semesterStart', 'semesterEnd', 'semesterTotalRuns', 'semesterCompletedRuns', 'autoWeekCount'
     ].forEach((k) => {
       if (saved[k] !== undefined) state[k] = saved[k];
     });
+    if (saved.forecastDaysUserPicked && (Number(saved.forecastDays) === 3 || Number(saved.forecastDays) === 7)) {
+      state.forecastDays = Number(saved.forecastDays);
+    } else {
+      state.forecastDays = 3;
+    }
     if (Array.isArray(saved.liveWeather)) state.liveWeather = saved.liveWeather;
     if (Array.isArray(saved.allowedWeekdays)) state.allowedWeekdays = saved.allowedWeekdays;
     if (Array.isArray(saved.excludedDates)) state.excludedDates = saved.excludedDates;
+    if (Array.isArray(saved.activityRunDates)) state.activityRunDates = saved.activityRunDates;
+    if (saved.dailyCheckIns && typeof saved.dailyCheckIns === 'object') state.dailyCheckIns = saved.dailyCheckIns;
+    if (Array.isArray(saved.completedSlotStarts)) state.completedSlotStarts = saved.completedSlotStarts;
     if (Array.isArray(saved.manualSelectedStarts)) state.manualSelectedStarts = saved.manualSelectedStarts;
     if (Array.isArray(saved.events)) state.events = saved.events;
+    pruneOldCheckInsAndSlots();
   }
 
   function saveState() {
@@ -612,7 +724,7 @@
       throw new Error('请先在上方选择你所在的省 / 市 / 区');
     }
 
-    const days = Number(state.forecastDays) === 3 ? 3 : 7;
+    const days = Number(state.forecastDays) === 7 ? 7 : 3;
     const latR = Number(state.lat).toFixed(2);
     const lonR = Number(state.lon).toFixed(2);
     const cacheKey = `${WEATHER_CACHE_PREFIX}om_${latR}_${lonR}_${days}d`;
@@ -620,7 +732,7 @@
       try {
         const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
         if (cached && Date.now() - cached.savedAt < 30 * 60 * 1000 && Array.isArray(cached.weather)) {
-          return { weather: cached.weather, label: `${cached.label}（本地缓存）` };
+          return { weather: cached.weather, label: `${cached.label}（本地缓存）`, fromCache: true };
         }
       } catch (_) { /* ignore */ }
     }
@@ -640,7 +752,7 @@
     try {
       localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), weather, label }));
     } catch (_) { /* ignore */ }
-    return { weather, label };
+    return { weather, label, fromCache: false };
   }
 
   // ==================== Optional Fallback: QWeather Live API ====================
@@ -852,6 +964,7 @@
     const events = getActiveEvents();
     const weather = getActiveWeather();
     const { tolerance, rules } = state;
+    const nowMs = Date.now();
     const effectiveTarget = state.autoWeekCount
       ? Math.max(1, macroPlan.currentWeekSuggestedCount || 0)
       : Number(rules.targetRuns || 3);
@@ -880,7 +993,7 @@
 
     const windows = [];
     let skippedByDatePref = 0;
-    const curDay = new Date(forecastStart); curDay.setHours(0, 0, 0, 0);
+    const curDay = new Date(Math.max(forecastStart, nowMs)); curDay.setHours(0, 0, 0, 0);
     const lastDay = new Date(forecastEnd); lastDay.setHours(0, 0, 0, 0);
 
     while (curDay <= lastDay) {
@@ -892,7 +1005,7 @@
       }
       const openDt = new Date(curDay); openDt.setHours(rules.validStartHour, 0, 0, 0);
       const closeDt = new Date(curDay); closeDt.setHours(rules.validEndHour, 0, 0, 0);
-      const dayOpen = Math.max(openDt.getTime(), forecastStart);
+      const dayOpen = Math.max(openDt.getTime(), forecastStart, nowMs);
       const dayClose = Math.min(closeDt.getTime(), forecastEnd);
       if (dayClose > dayOpen) {
         let segs = [[dayOpen, dayClose]];
@@ -908,14 +1021,19 @@
         for (const [fs, fe] of segs) {
           const rem = new Date(fs).getMinutes() % 30;
           let s = rem === 0 ? fs : fs + (30 - rem) * 60000;
-          while (s + durMs <= fe) { windows.push([s, s + durMs]); s += stepMs; }
+          while (s + durMs <= fe) {
+            if (s >= nowMs) windows.push([s, s + durMs]);
+            s += stepMs;
+          }
         }
       }
       curDay.setDate(curDay.getDate() + 1);
     }
 
+    const completedSet = new Set(state.completedSlotStarts || []);
     const candidates = [];
     for (const [ws, we] of windows) {
+      if (ws < nowMs) continue;
       const samples = weather.filter((w) => w.timeMs < we && w.timeMs + 3600000 > ws);
       if (!samples.length) continue;
       const n = samples.length;
@@ -978,17 +1096,24 @@
         timeNote = '距饭点较近，注意消化间隔';
       }
 
+      const dk = dayKey(ws);
+      const dayFull = getDayDoneCount(dk) >= getDaySchoolMax(dk);
+      const isCompleted = completedSet.has(ws);
       const totalScore = Number((tempScore + rainScore + windScore + humUvScore + timeScore).toFixed(1));
-      const isEligible = reasons.length === 0;
-      const note = isEligible
-        ? [`${cond} ${avgTemp.toFixed(1)}°C`, `${maxWindScale}级风`, maxPrecipMm >= 0.1 ? (tolerance.rainPreference > 0 ? `小雨 ${maxPrecipMm.toFixed(1)}mm/h（符合雨中跑偏好）` : `有雨 ${maxPrecipMm.toFixed(1)}mm/h（容忍范围内可补跑）`) : '无明显降水', timeNote].filter(Boolean).join(' · ')
-        : reasons.join('；');
+      const isEligible = reasons.length === 0 && !isCompleted && !dayFull;
+      const note = isCompleted
+        ? '该时段已打卡完成'
+        : (dayFull
+            ? '当日已达每日最大跑步次数'
+            : (reasons.length === 0
+                ? [`${cond} ${avgTemp.toFixed(1)}°C`, `${maxWindScale}级风`, maxPrecipMm >= 0.1 ? (tolerance.rainPreference > 0 ? `小雨 ${maxPrecipMm.toFixed(1)}mm/h（符合雨中跑偏好）` : `有雨 ${maxPrecipMm.toFixed(1)}mm/h（容忍范围内可补跑）`) : '无明显降水', isActivityRunDay(dk) ? '活动跑日 (+1次)' : '', timeNote].filter(Boolean).join(' · ')
+                : reasons.join('；')));
 
       candidates.push({
-        startMs: ws, endMs: we, dateBadge: fmtDate(ws), timeRange: fmtRange(ws, we),
+        startMs: ws, endMs: we, dayKey: dk, dateBadge: fmtDate(ws), timeRange: fmtRange(ws, we),
         avgTemp: Number(avgTemp.toFixed(1)), avgFeels: Number(avgFeels.toFixed(1)),
         maxPrecipMm, maxPrecipProb, maxWindScale, avgHumidity: Math.round(avgHumidity),
-        summaryCondition: cond, isEligible, reasons, warnings, totalScore, note,
+        summaryCondition: cond, isEligible, isCompleted, dayFull, reasons, warnings, totalScore, note,
         breakdown: [
           { k: '温度', v: Number(tempScore.toFixed(1)), m: 30 },
           { k: '降水', v: Number(rainScore.toFixed(1)), m: 25 },
@@ -1001,45 +1126,68 @@
 
     const eligible = candidates.filter((c) => c.isEligible).sort((a, b) => b.totalScore - a.totalScore);
     const autoSelected = [];
-    const usedDays = new Set();
+    const dayAssigned = {};
+    const getAssigned = (dk) => (dayAssigned[dk] !== undefined ? dayAssigned[dk] : getDayDoneCount(dk));
+
+    // Pass 1: prioritize spreading at most 1 recommended run per day first
+    const pass1Days = new Set();
     for (const c of eligible) {
       if (autoSelected.length >= effectiveTarget) break;
-      const dk = dayKey(c.startMs);
-      if (usedDays.has(dk)) continue;
-      autoSelected.push(c); usedDays.add(dk);
+      const dk = c.dayKey;
+      if (pass1Days.has(dk)) continue;
+      if (getAssigned(dk) >= getDayPlanMax(dk)) continue;
+      autoSelected.push(c);
+      pass1Days.add(dk);
+      dayAssigned[dk] = getAssigned(dk) + 1;
     }
+
+    // Pass 2: if still below weekly target, fill extra runs on days where daily cap or activity run allows >1
     if (autoSelected.length < effectiveTarget) {
       for (const c of eligible) {
         if (autoSelected.length >= effectiveTarget) break;
-        if (autoSelected.some((s) => Math.abs(c.startMs - s.startMs) < 6 * 3600000)) continue;
+        const dk = c.dayKey;
+        if (getAssigned(dk) >= getDayPlanMax(dk)) continue;
+        if (autoSelected.some((s) => Math.abs(c.startMs - s.startMs) < 3 * 3600000)) continue;
         autoSelected.push(c);
+        dayAssigned[dk] = getAssigned(dk) + 1;
       }
     }
     autoSelected.sort((a, b) => a.startMs - b.startMs);
 
     const candMap = new Map(candidates.map((c) => [c.startMs, c]));
-    state.manualSelectedStarts = state.manualSelectedStarts.filter((ms) => candMap.has(ms));
+    state.manualSelectedStarts = (state.manualSelectedStarts || []).filter((ms) => {
+      if (ms < nowMs || completedSet.has(ms)) return false;
+      const c = candMap.get(ms);
+      if (!c || c.dayFull) return false;
+      return true;
+    });
     const isManualMode = state.manualSelectedStarts.length > 0;
     const selected = isManualMode
       ? state.manualSelectedStarts.map((ms) => candMap.get(ms)).sort((a, b) => a.startMs - b.startMs)
       : autoSelected;
 
     let rushAlert = '';
+    const today = todayKey();
+    const todayDoneFull = getDayDoneCount(today) >= getDaySchoolMax(today);
     if (!candidates.length) {
       rushAlert = skippedByDatePref > 0
-        ? '未来 72 小时内的日期被你的「周末/特定排除日」或课表占满，可在「规则偏好」中调整日期限制。'
-        : '当前课表在预报期内没有满足单次耗时的连续空闲时间，可在「规则偏好」调小耗时或缓冲。';
+        ? '未来预报期内的日期被你的「周末/特定排除日」或课表占满，可在「规则偏好」中调整日期限制。'
+        : '当前课表在预报期内没有满足单次耗时的未过期空闲时间，可在「规则偏好」调小耗时或缓冲。';
     } else if (!eligible.length) {
-      rushAlert = '当前所有空闲窗口均被天气滑块拦截。可在「规则偏好」切换「期末死线」或调高降水量上限解锁窗口。';
-    } else {
-      const days = Array.from(new Set(candidates.map((c) => dayKey(c.startMs)))).sort();
+      rushAlert = todayDoneFull
+        ? ''
+        : '当前所有未过期空闲窗口均被天气滑块拦截。可在「规则偏好」切换「期末死线」或调高降水量上限解锁窗口。';
+    } else if (!todayDoneFull) {
+      const days = Array.from(new Set(candidates.map((c) => c.dayKey))).sort();
       const d0 = days[0];
-      const d0Elig = eligible.filter((c) => dayKey(c.startMs) === d0);
-      const laterElig = eligible.filter((c) => dayKey(c.startMs) > d0);
-      if (d0Elig.length && !laterElig.length) {
-        rushAlert = `抢跑预警：后两天天气恶化已无合适窗口，建议抓住今天 ${d0Elig[0].timeRange}（${d0Elig[0].totalScore}分）先跑一次。`;
-      } else if (d0Elig.length && laterElig.length && d0Elig[0].totalScore - laterElig[0].totalScore >= 12) {
-        rushAlert = `天气提醒：今天 ${d0Elig[0].timeRange} 条件优于后两天（${d0Elig[0].totalScore}分 vs ${laterElig[0].totalScore}分），建议优先今天打卡。`;
+      if (d0 && getDayDoneCount(d0) < getDaySchoolMax(d0)) {
+        const d0Elig = eligible.filter((c) => c.dayKey === d0);
+        const laterElig = eligible.filter((c) => c.dayKey > d0);
+        if (d0Elig.length && !laterElig.length) {
+          rushAlert = `抢跑预警：后续天气恶化已无合适窗口，建议抓住 ${d0 === today ? '今天' : d0} ${d0Elig[0].timeRange}（${d0Elig[0].totalScore}分）先跑一次。`;
+        } else if (d0Elig.length && laterElig.length && d0Elig[0].totalScore - laterElig[0].totalScore >= 12) {
+          rushAlert = `天气提醒：${d0 === today ? '今天' : d0} ${d0Elig[0].timeRange} 条件优于后续两天（${d0Elig[0].totalScore}分 vs ${laterElig[0].totalScore}分），建议优先打卡。`;
+        }
       }
     }
 
@@ -1076,9 +1224,10 @@
   }
 
   function renderChart(plan) {
-    const weather = getActiveWeather();
+    const nowFloor = Math.floor(Date.now() / 3600000) * 3600000;
+    const weather = getActiveWeather().filter((w) => w.timeMs >= nowFloor);
     if (!weather.length) {
-      $('chartWrap').innerHTML = `<div style="text-align:center;padding:24px 10px;color:var(--muted);font-size:12.5px;">暂未获取逐小时天气。在「天气设置」选择所在省/区即可免 Key 自动拉取未来 7 天天气，或打开底部「预览模式」。</div>`;
+      $('chartWrap').innerHTML = `<div style="text-align:center;padding:24px 10px;color:var(--muted);font-size:12.5px;">暂未获取逐小时天气。在「天气设置」选择所在省/区即可免 Key 自动拉取未来 3 天天气，或打开底部「预览模式」。</div>`;
       return;
     }
 
@@ -1210,12 +1359,34 @@
     $('valValidEnd').textContent = `${pad2(state.rules.validEndHour)}:00`;
     $('slDuration').value = state.rules.durationMinutes;
     $('valDuration').textContent = `${state.rules.durationMinutes} 分钟`;
+    const schoolMaxDay = Math.max(1, Math.min(4, Number(state.rules.schoolMaxRunsPerDay) || 1));
+    const desiredMaxDay = Math.max(1, Math.min(4, Number(state.rules.desiredMaxRunsPerDay) || 1));
+    $('slSchoolMaxDay').value = schoolMaxDay;
+    $('valSchoolMaxDay').textContent = `${schoolMaxDay} 次/天`;
+    $('slDesiredMaxDay').value = desiredMaxDay;
+    $('valDesiredMaxDay').textContent = desiredMaxDay > schoolMaxDay
+      ? `${desiredMaxDay} 次/天（按校规上限 ${schoolMaxDay} 次）`
+      : `${desiredMaxDay} 次/天`;
     $('slBuffer').value = state.rules.commuteBufferMinutes;
     $('valBuffer').textContent = `${state.rules.commuteBufferMinutes} 分钟`;
     $('slTargetRuns').value = state.rules.targetRuns;
     $('valTargetRuns').textContent = `${state.rules.targetRuns} 次`;
     $('selPeriod').value = state.rules.preferredPeriod;
     $('chkMeal').checked = state.rules.avoidPostMeal;
+
+    // Activity Run Dates (+1 extra run allowed on those dates)
+    $('activityDatesTags').innerHTML = (state.activityRunDates && state.activityRunDates.length)
+      ? state.activityRunDates.map((ds) => `
+          <span class="tag-item is-tiffany"><span>${ds} 活动跑 +1</span><button class="tag-remove" data-rm-act="${ds}" aria-label="移除">×</button></span>
+        `).join('')
+      : `<span style="font-size:12px;color:var(--muted);">暂未设置活动跑日期（设置后当天上限自动 +1 次）</span>`;
+    document.querySelectorAll('#activityDatesTags .tag-remove').forEach((btn) => {
+      btn.onclick = () => {
+        state.activityRunDates = state.activityRunDates.filter((d) => d !== btn.dataset.rmAct);
+        saveState();
+        renderAll();
+      };
+    });
 
     // Weekdays
     const weekendEnabled = state.allowedWeekdays.includes(6) || state.allowedWeekdays.includes(0);
@@ -1240,7 +1411,7 @@
           <span class="tag-item"><span>${ds} 不跑</span><button class="tag-remove" data-rm-date="${ds}" aria-label="移除">×</button></span>
         `).join('')
       : `<span style="font-size:12px;color:var(--muted);">暂未设置特定排除日期</span>`;
-    document.querySelectorAll('.tag-remove').forEach((btn) => {
+    document.querySelectorAll('#excludedDatesTags .tag-remove').forEach((btn) => {
       btn.onclick = () => {
         state.excludedDates = state.excludedDates.filter((d) => d !== btn.dataset.rmDate);
         saveState();
@@ -1259,18 +1430,49 @@
       : '当前为手动模式，下方滑块决定本周计划次数';
 
     // Topbar & Status
+    const curDays = Number(state.forecastDays) === 7 ? 7 : 3;
     $('topbarCity').textContent = getSelectedLocationDisplay();
-    $('forecastDaysSelect').value = String(state.forecastDays || 7);
-    $('refreshWeatherBtn').textContent = `刷新 ${Number(state.forecastDays) === 3 ? 3 : 7} 天逐小时天气`;
+    $('forecastDaysSelect').value = String(curDays);
+    $('refreshWeatherBtn').textContent = `刷新 ${curDays} 天逐小时天气`;
     $('weatherStatus').textContent = state.previewMode
       ? `当前为「预览模式」：${SCENARIOS[state.scenarioIdx]}（72 小时模拟天气）`
       : (state.liveWeather.length
           ? `已接入：${state.liveWeatherLabel}（${getFullLocationDisplay()}，${state.liveWeather.length} 小时预报）`
-          : '选完省 / 市 / 区后会自动免费获取未来 7 天逐小时天气，无需注册与 Key。');
+          : '选完省 / 市 / 区后会自动免费获取未来 3 天逐小时天气，无需注册与 Key。');
 
     $('kpiSemester').textContent = `${state.semesterCompletedRuns} / ${state.semesterTotalRuns}`;
     $('kpiWeekTarget').textContent = `${plan.effectiveTarget} 次`;
     $('kpiEligible').textContent = activeWeather.length ? `${plan.eligibleCount} / ${plan.candidates.length}` : '--';
+
+    // Home Daily Check-in Big Button Panel
+    const today = todayKey();
+    const todayDone = getDayDoneCount(today);
+    const todaySchoolMax = getDaySchoolMax(today);
+    const todayIsActivity = isActivityRunDay(today);
+    const todayFinished = todayDone >= todaySchoolMax;
+    $('dailyCheckInSub').textContent = todayIsActivity
+      ? `今日 ${todayDone} / ${todaySchoolMax} 次 · 含活动跑+1`
+      : `今日 ${todayDone} / ${todaySchoolMax} 次`;
+    $('toggleTodayActivityBtn').textContent = todayIsActivity ? '取消今日活动跑' : '今日活动跑 +1';
+    $('undoTodayCheckInBtn').classList.toggle('hidden', todayDone <= 0);
+    const bigBtn = $('dailyCheckInBtn');
+    bigBtn.classList.toggle('is-done', todayFinished);
+    bigBtn.disabled = todayFinished;
+    $('dailyCheckInBtnText').textContent = todayFinished
+      ? '今日已跑完，太棒了！！🌟'
+      : '今日已跑打卡 +1';
+
+    // Daily Weather Refresh Reminder & Timestamp
+    const needDailyRefresh = !state.previewMode && state.lat !== null && state.lon !== null && state.lastWeatherRefreshDate !== today;
+    $('weatherRefreshBanner').classList.toggle('hidden', !needDailyRefresh);
+    if (needDailyRefresh) {
+      $('weatherRefreshBannerText').textContent = state.lastWeatherRefreshDate
+        ? `每日天气提醒：上次更新于 ${state.lastWeatherRefreshDate.slice(5)}，建议今天刷新一次保证准确`
+        : '每日天气提醒：建议每天刷新一次天气预报，确保降水与气温准确';
+    }
+    $('weatherUpdateMeta').textContent = (!state.previewMode && state.lastWeatherRefreshAt)
+      ? `· ${state.lastWeatherRefreshDate === today ? '今日' : state.lastWeatherRefreshDate.slice(5)} ${fmtTime(state.lastWeatherRefreshAt)} 更新`
+      : '';
 
     // Semester Progress Card
     const pct = Math.min(100, Math.round((state.semesterCompletedRuns / Math.max(1, state.semesterTotalRuns)) * 100));
@@ -1324,14 +1526,16 @@
     $('resetAutoPickBtn').classList.toggle('hidden', !plan.isManualMode);
     $('recTitle').textContent = plan.isManualMode
       ? `我的自选跑步安排（已选 ${plan.selected.length} 次）`
-      : `本周推荐校园跑时间（建议 ${plan.effectiveTarget} 次）`;
+      : `近期推荐校园跑时间（建议 ${plan.effectiveTarget} 次）`;
 
     const selectedStartSet = new Set(plan.selected.map((s) => s.startMs));
 
     if (!activeWeather.length) {
-      $('recCards').innerHTML = `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:12.5px;">获取天气后将自动为你筛选本周最佳校园跑时段。</div>`;
+      $('recCards').innerHTML = `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:12.5px;">获取天气后将自动为你筛选近期最佳校园跑时段。</div>`;
     } else if (!plan.selected.length) {
-      $('recCards').innerHTML = `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:12.5px;">暂无符合当前滑块阈值的窗口，可前往「规则偏好」调宽天气滑块或放开日期限制。</div>`;
+      $('recCards').innerHTML = todayFinished
+        ? `<div class="panel-pad" style="text-align:center;color:var(--primary-dark);font-size:12.5px;font-weight:500;">今日已达每日跑步上限，其余预报日暂无更多待跑安排，好好休息吧！</div>`
+        : `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:12.5px;">暂无符合当前滑块阈值的未过期窗口，可前往「规则偏好」调宽天气滑块或放开日期限制。</div>`;
     } else {
       $('recCards').innerHTML = plan.selected.map((s, idx) => `
         <article class="rec-item">
@@ -1343,6 +1547,7 @@
                 <div class="rec-date">
                   <span>${s.dateBadge}</span>
                   ${plan.isManualMode ? '<span class="manual-badge">自选</span>' : ''}
+                  ${isActivityRunDay(s.dayKey) ? '<span class="manual-badge">活动跑日</span>' : ''}
                 </div>
               </div>
             </div>
@@ -1372,9 +1577,8 @@
 
     document.querySelectorAll('.slot-done-btn').forEach((btn) => {
       btn.onclick = () => {
-        state.semesterCompletedRuns = Math.min(state.semesterTotalRuns, Number(state.semesterCompletedRuns) + 1);
-        saveState();
-        renderAll();
+        const ms = Number(btn.dataset.doneSlot);
+        recordRunCheckIn(dayKey(ms), ms);
       };
     });
     document.querySelectorAll('.slot-rm-btn').forEach((btn) => {
@@ -1537,16 +1741,22 @@
     $('selScenarioSettings').onchange = (e) => switchScenario(e.target.value);
 
     // Shared Open-Meteo keyless fetch runner
-    const runOpenMeteoFetch = async (silent = false) => {
+    const runOpenMeteoFetch = async (silent = false, markDailyRefresh = true) => {
       const errBox = $('liveErrorBox');
       errBox.classList.add('hidden');
       $('refreshWeatherBtn').textContent = '正在获取天气...';
+      const quickBtn = $('quickRefreshWeatherBtn');
+      if (quickBtn) quickBtn.textContent = '刷新中...';
       try {
         const res = await fetchOpenMeteoWeather(!silent);
         state.previewMode = false;
         state.liveWeather = res.weather;
         state.liveWeatherLabel = res.label;
         state.manualSelectedStarts = [];
+        if (markDailyRefresh || !silent || !res.fromCache) {
+          state.lastWeatherRefreshDate = todayKey();
+          state.lastWeatherRefreshAt = Date.now();
+        }
         saveState();
         renderAll();
         if (!silent) {
@@ -1556,9 +1766,30 @@
         errBox.textContent = err.message || '获取天气失败，请检查网络连接后重试';
         errBox.classList.remove('hidden');
       } finally {
-        $('refreshWeatherBtn').textContent = `刷新 ${Number(state.forecastDays) === 3 ? 3 : 7} 天逐小时天气`;
+        const curDays = Number(state.forecastDays) === 7 ? 7 : 3;
+        $('refreshWeatherBtn').textContent = `刷新 ${curDays} 天逐小时天气`;
+        if (quickBtn) quickBtn.textContent = '刷新今日天气';
       }
     };
+
+    // Home Daily Check-in & Daily Weather Refresh Reminder
+    $('dailyCheckInBtn').onclick = () => recordRunCheckIn(todayKey(), null);
+    $('undoTodayCheckInBtn').onclick = () => undoDayCheckIn(todayKey());
+    $('toggleTodayActivityBtn').onclick = () => {
+      const t = todayKey();
+      if (!Array.isArray(state.activityRunDates)) state.activityRunDates = [];
+      if (state.activityRunDates.includes(t)) {
+        state.activityRunDates = state.activityRunDates.filter((d) => d !== t);
+      } else {
+        state.activityRunDates.push(t);
+        state.activityRunDates.sort();
+        state.excludedDates = state.excludedDates.filter((d) => d !== t);
+      }
+      state.prefsTouched = true;
+      saveState();
+      renderAll();
+    };
+    $('quickRefreshWeatherBtn').onclick = () => runOpenMeteoFetch(false, true);
 
     // All-China Province -> City -> District Cascading Handlers (Auto-fetch weather once coords ready!)
     $('selProvince').onchange = (e) => {
@@ -1577,7 +1808,7 @@
       syncCoordsFromRegion();
       saveState();
       renderAll();
-      if (state.lat !== null && state.lon !== null) runOpenMeteoFetch(true);
+      if (state.lat !== null && state.lon !== null) runOpenMeteoFetch(true, true);
     };
     $('selDistrict').onchange = (e) => {
       state.districtName = e.target.value;
@@ -1585,7 +1816,7 @@
       syncCoordsFromRegion();
       saveState();
       renderAll();
-      if (state.lat !== null && state.lon !== null) runOpenMeteoFetch(true);
+      if (state.lat !== null && state.lon !== null) runOpenMeteoFetch(true, true);
     };
 
     // Semester & Prefs Controls
@@ -1635,9 +1866,7 @@
     bindIntInput('semCompletedInput', 'semesterCompletedRuns', 0, 150, false);
     $('chkAutoWeekCount').onchange = (e) => { state.autoWeekCount = e.target.checked; state.prefsTouched = true; saveState(); renderAll(); };
     $('quickCheckInBtn').onclick = () => {
-      state.semesterCompletedRuns = Math.min(state.semesterTotalRuns, Number(state.semesterCompletedRuns) + 1);
-      saveState();
-      renderAll();
+      recordRunCheckIn(todayKey(), null);
     };
 
     $('toggleWeekendQuickBtn').onclick = () => {
@@ -1697,6 +1926,27 @@
       state.prefsTouched = true; saveState(); renderAll();
     };
     $('slDuration').oninput = (e) => { state.rules.durationMinutes = Number(e.target.value); state.prefsTouched = true; saveState(); renderAll(); };
+    $('slSchoolMaxDay').oninput = (e) => {
+      state.rules.schoolMaxRunsPerDay = Math.max(1, Math.min(4, Number(e.target.value) || 1));
+      state.prefsTouched = true; saveState(); renderAll();
+    };
+    $('slDesiredMaxDay').oninput = (e) => {
+      state.rules.desiredMaxRunsPerDay = Math.max(1, Math.min(4, Number(e.target.value) || 1));
+      state.prefsTouched = true; saveState(); renderAll();
+    };
+    $('addActivityDateBtn').onclick = () => {
+      const val = $('activityDateInput').value;
+      if (!val) return;
+      if (!Array.isArray(state.activityRunDates)) state.activityRunDates = [];
+      if (!state.activityRunDates.includes(val)) {
+        state.activityRunDates.push(val);
+        state.activityRunDates.sort();
+      }
+      state.excludedDates = state.excludedDates.filter((d) => d !== val);
+      state.prefsTouched = true;
+      saveState();
+      renderAll();
+    };
     $('slBuffer').oninput = (e) => { state.rules.commuteBufferMinutes = Number(e.target.value); state.prefsTouched = true; saveState(); renderAll(); };
     $('slTargetRuns').oninput = (e) => { state.rules.targetRuns = Number(e.target.value); state.prefsTouched = true; saveState(); renderAll(); };
     $('selPeriod').onchange = (e) => { state.rules.preferredPeriod = e.target.value; state.prefsTouched = true; saveState(); renderAll(); };
@@ -1784,17 +2034,21 @@
     };
 
     // Tab 4: Open-Meteo Default Fetch, Forecast Days, Optional QWeather Fallback & Backup
-    $('refreshWeatherBtn').onclick = () => runOpenMeteoFetch(false);
+    $('refreshWeatherBtn').onclick = () => runOpenMeteoFetch(false, true);
     $('forecastDaysSelect').onchange = (e) => {
-      state.forecastDays = Number(e.target.value) === 3 ? 3 : 7;
+      state.forecastDays = Number(e.target.value) === 7 ? 7 : 3;
+      state.forecastDaysUserPicked = true;
       saveState();
       renderAll();
       if (state.lat !== null && state.lon !== null && !state.previewMode) {
-        runOpenMeteoFetch(true);
+        runOpenMeteoFetch(false, true);
       }
     };
     $('clearCacheBtn').onclick = () => {
       Object.keys(localStorage).forEach((k) => { if (k.startsWith(WEATHER_CACHE_PREFIX)) localStorage.removeItem(k); });
+      state.lastWeatherRefreshDate = '';
+      saveState();
+      renderAll();
       alert('已清除本地天气缓存。');
     };
 
@@ -1816,6 +2070,8 @@
         state.liveWeather = res.weather;
         state.liveWeatherLabel = res.label;
         state.manualSelectedStarts = [];
+        state.lastWeatherRefreshDate = todayKey();
+        state.lastWeatherRefreshAt = Date.now();
         saveState();
         renderAll();
       } catch (err) {
@@ -1845,7 +2101,7 @@
           saveState();
           renderAll();
           if (state.lat !== null && state.lon !== null && !state.previewMode) {
-            runOpenMeteoFetch(true);
+            runOpenMeteoFetch(true, true);
           }
           alert(`已成功恢复备份（包含 ${state.events.length} 节课程与全部个人设置）！`);
         } catch (err) {
@@ -1862,10 +2118,23 @@
       btn.onclick = () => switchTab(btn.dataset.tab);
     });
 
-    // Auto-load weather on boot for returning users who already selected a region
+    // Auto-load weather on boot only if no unexpired weather exists yet (otherwise show daily refresh reminder)
     if (state.lat !== null && state.lon !== null && !state.previewMode) {
-      setTimeout(() => runOpenMeteoFetch(true), 0);
+      const hasFutureWeather = Array.isArray(state.liveWeather) && state.liveWeather.some((w) => w.timeMs + 3600000 > Date.now());
+      if (!hasFutureWeather) {
+        setTimeout(() => runOpenMeteoFetch(true, true), 0);
+      }
     }
+
+    // Automatically prune expired recommendation cards & roll over daily status every minute / on return
+    const refreshTimeSensitiveUI = () => {
+      pruneOldCheckInsAndSlots();
+      renderAll();
+    };
+    setInterval(refreshTimeSensitiveUI, 60000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshTimeSensitiveUI();
+    });
   }
 
   // ==================== Boot ====================

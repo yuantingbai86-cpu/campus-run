@@ -67,6 +67,24 @@
         </div>
       </div>
 
+      <!-- Daily Check-in Big Button Panel (Between top KPI card and hourly weather) -->
+      <section class="panel checkin-panel">
+        <div class="checkin-head">
+          <div class="checkin-meta">
+            <span class="checkin-title">今日校园跑打卡</span>
+            <span id="dailyCheckInSub" class="checkin-sub">今日 0 / 1 次</span>
+          </div>
+          <div class="checkin-actions">
+            <button id="toggleTodayActivityBtn" class="link-btn" style="font-size:12px;">今日活动跑 +1</button>
+            <button id="undoTodayCheckInBtn" class="link-btn hidden" style="font-size:12px;color:var(--muted);">撤销 1 次</button>
+          </div>
+        </div>
+        <button id="dailyCheckInBtn" class="btn-checkin-big">
+          <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span>
+          <span id="dailyCheckInBtnText">今日已跑打卡 +1</span>
+        </button>
+      </section>
+
       <!-- Beginner 3-Step Onboarding Guide (Shown when clean/not yet configured) -->
       <div id="onboardingSection" class="hidden">
         <div class="section-label">
@@ -79,7 +97,7 @@
               <div id="guideNum1" class="guide-num">1</div>
               <div>
                 <div class="guide-title">选择学校所在省与区</div>
-                <div class="guide-desc">选完后自动免费获取未来 7 天逐小时天气，免注册、免 Key</div>
+                <div class="guide-desc">选完后自动免费获取未来 3 天逐小时天气，免注册、免 Key</div>
               </div>
             </div>
             <button data-goto="settings" class="btn btn-secondary btn-xs goto-tab-btn">去选择</button>
@@ -99,7 +117,7 @@
               <div id="guideNum3" class="guide-num">3</div>
               <div>
                 <div class="guide-title">设定学期次数与喜欢的跑步天气</div>
-                <div class="guide-desc">在「规则偏好」调节滑块、学期总次数与周末/特定排除日</div>
+                <div class="guide-desc">在「规则偏好」调节滑块、每日上限、活动跑与周末排除日</div>
               </div>
             </div>
             <button data-goto="prefs" class="btn btn-secondary btn-xs goto-tab-btn">去调节</button>
@@ -111,12 +129,21 @@
         </section>
       </div>
 
+      <!-- Daily Weather Refresh Reminder -->
+      <div id="weatherRefreshBanner" class="refresh-banner hidden">
+        <div class="refresh-banner-text">
+          <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span>
+          <span id="weatherRefreshBannerText">每日天气提醒：建议每天刷新一次预报，确保降水与气温准确</span>
+        </div>
+        <button id="quickRefreshWeatherBtn" class="btn btn-primary btn-xs">刷新今日天气</button>
+      </div>
+
       <!-- Rush / Weather Alert -->
       <div id="rushAlert" class="notice hidden"></div>
 
       <!-- 1. Hourly Weather & Orange Recommended Slots Chart -->
       <div class="section-label">
-        <span>未来逐小时天气趋势</span>
+        <span>未来逐小时天气趋势 <span id="weatherUpdateMeta" class="meta-time"></span></span>
         <div class="legend">
           <span><i class="dot" style="background:#191919"></i>气温</span>
           <span><i class="dot" style="background:#81d8d0"></i>降水</span>
@@ -364,11 +391,35 @@
           </div>
           <div class="slider-cell">
             <div class="slider-head">
+              <span>学校允许每日最多跑</span>
+              <span id="valSchoolMaxDay" class="slider-val">1 次/天</span>
+            </div>
+            <input id="slSchoolMaxDay" type="range" min="1" max="4" step="1" value="1" />
+          </div>
+          <div class="slider-cell">
+            <div class="slider-head">
+              <span>自己期望每日最多跑</span>
+              <span id="valDesiredMaxDay" class="slider-val">1 次/天</span>
+            </div>
+            <input id="slDesiredMaxDay" type="range" min="1" max="4" step="1" value="1" />
+          </div>
+          <div class="slider-cell">
+            <div class="slider-head">
               <span>课前课后通勤缓冲</span>
               <span id="valBuffer" class="slider-val">15 分钟</span>
             </div>
             <input id="slBuffer" type="range" min="0" max="30" step="5" value="15" />
           </div>
+        </div>
+        <div class="panel-pad" style="border-top:0.5px solid var(--divider);">
+          <div class="field">
+            <label>活动跑日期（学校某天允许额外多跑 1 次）</label>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input id="activityDateInput" class="input" type="date" style="flex:1;" />
+              <button id="addActivityDateBtn" class="btn btn-secondary">设为活动跑 +1</button>
+            </div>
+          </div>
+          <div id="activityDatesTags" class="tag-list"></div>
         </div>
         <div class="panel-pad" style="border-top:0.5px solid var(--divider);">
           <div class="field">
@@ -480,10 +531,10 @@
           尚未选择地区，选完省份与区县后将自动免费获取天气
         </div>
         <div class="btn-row" style="margin-top:12px;align-items:center;">
-          <button id="refreshWeatherBtn" class="btn btn-primary">刷新 7 天逐小时天气</button>
+          <button id="refreshWeatherBtn" class="btn btn-primary">刷新 3 天逐小时天气</button>
           <select id="forecastDaysSelect" class="select" style="width:auto;height:36px;">
+            <option value="3" selected>未来 3 天（默认）</option>
             <option value="7">未来 7 天（整周）</option>
-            <option value="3">未来 3 天（72小时）</option>
           </select>
           <button id="clearCacheBtn" class="btn btn-secondary">清缓存</button>
         </div>
