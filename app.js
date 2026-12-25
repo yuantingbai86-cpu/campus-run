@@ -1178,8 +1178,10 @@
     const t = state.tolerance;
     $('semStartInput').value = state.semesterStart;
     $('semEndInput').value = state.semesterEnd;
-    $('semTotalRunsInput').value = state.semesterTotalRuns;
-    $('semCompletedInput').value = state.semesterCompletedRuns;
+    const semTotalEl = $('semTotalRunsInput');
+    if (document.activeElement !== semTotalEl) semTotalEl.value = state.semesterTotalRuns;
+    const semCompEl = $('semCompletedInput');
+    if (document.activeElement !== semCompEl) semCompEl.value = state.semesterCompletedRuns;
     $('chkAutoWeekCount').checked = state.autoWeekCount;
     $('manualWeekRow').classList.toggle('hidden', state.autoWeekCount);
 
@@ -1589,8 +1591,48 @@
     // Semester & Prefs Controls
     $('semStartInput').onchange = (e) => { state.semesterStart = e.target.value; state.prefsTouched = true; saveState(); renderAll(); };
     $('semEndInput').onchange = (e) => { state.semesterEnd = e.target.value; state.prefsTouched = true; saveState(); renderAll(); };
-    $('semTotalRunsInput').oninput = (e) => { state.semesterTotalRuns = Math.max(1, Number(e.target.value) || 1); state.prefsTouched = true; saveState(); renderAll(); };
-    $('semCompletedInput').oninput = (e) => { state.semesterCompletedRuns = Math.max(0, Number(e.target.value) || 0); saveState(); renderAll(); };
+    const bindIntInput = (id, stateKey, minVal, maxVal, markPrefsTouched) => {
+      const el = $(id);
+      let justFocused = false;
+      el.onfocus = () => {
+        justFocused = true;
+        setTimeout(() => {
+          try { el.setSelectionRange(0, el.value.length); } catch (_) { try { el.select(); } catch (__) { /* ignore */ } }
+        }, 0);
+      };
+      el.onmouseup = (e) => {
+        if (justFocused) {
+          e.preventDefault();
+          justFocused = false;
+        }
+      };
+      el.oninput = (e) => {
+        justFocused = false;
+        const clean = e.target.value.replace(/\D+/g, '');
+        if (e.target.value !== clean) e.target.value = clean;
+        if (clean === '') return;
+        const n = parseInt(clean, 10);
+        if (Number.isFinite(n) && n >= minVal) {
+          state[stateKey] = Math.min(maxVal, n);
+          if (markPrefsTouched) state.prefsTouched = true;
+          saveState();
+          renderAll();
+        }
+      };
+      el.onblur = (e) => {
+        justFocused = false;
+        const clean = e.target.value.replace(/\D+/g, '');
+        const n = clean === '' ? minVal : parseInt(clean, 10);
+        const finalVal = Number.isFinite(n) ? Math.min(maxVal, Math.max(minVal, n)) : minVal;
+        state[stateKey] = finalVal;
+        e.target.value = String(finalVal);
+        if (markPrefsTouched) state.prefsTouched = true;
+        saveState();
+        renderAll();
+      };
+    };
+    bindIntInput('semTotalRunsInput', 'semesterTotalRuns', 1, 150, true);
+    bindIntInput('semCompletedInput', 'semesterCompletedRuns', 0, 150, false);
     $('chkAutoWeekCount').onchange = (e) => { state.autoWeekCount = e.target.checked; state.prefsTouched = true; saveState(); renderAll(); };
     $('quickCheckInBtn').onclick = () => {
       state.semesterCompletedRuns = Math.min(state.semesterTotalRuns, Number(state.semesterCompletedRuns) + 1);
