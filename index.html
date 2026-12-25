@@ -78,11 +78,11 @@
             <div class="guide-left">
               <div id="guideNum1" class="guide-num">1</div>
               <div>
-                <div class="guide-title">选择所在省与区，接入和风天气</div>
-                <div class="guide-desc">在「天气设置」选择学校所在地区并填入和风 API 凭据</div>
+                <div class="guide-title">选择学校所在省与区</div>
+                <div class="guide-desc">选完后自动免费获取未来 7 天逐小时天气，免注册、免 Key</div>
               </div>
             </div>
-            <button data-goto="settings" class="btn btn-secondary btn-xs goto-tab-btn">去设置</button>
+            <button data-goto="settings" class="btn btn-secondary btn-xs goto-tab-btn">去选择</button>
           </div>
           <div class="guide-row">
             <div class="guide-left">
@@ -456,7 +456,7 @@
     <!-- ==================== TAB 4: 天气设置 ==================== -->
     <section id="tab-settings" class="hidden">
       <!-- Province -> City -> District Cascading Picker (All 34 Provinces, No Preset/GPS) -->
-      <div class="section-label"><span>选择所在地区（全国省 / 市 / 区）</span></div>
+      <div class="section-label"><span>选择所在地区（选完自动获取天气）</span></div>
       <div class="panel panel-pad">
         <div class="form-grid">
           <div class="field">
@@ -472,20 +472,35 @@
             <select id="selDistrict" class="select"></select>
           </div>
           <div class="field">
-            <label>或手填区县/乡镇（可选，走和风 GeoAPI 精查）</label>
-            <input id="customDistrictInput" class="input" placeholder="如列表中没有，可直接输入区县名" />
+            <label>或手填区县/乡镇（可选，免 Key 搜索）</label>
+            <input id="customDistrictInput" class="input" placeholder="如列表中没有，输入后点下方刷新" />
           </div>
         </div>
         <div id="regionReadout" style="font-size:12px;color:var(--muted);margin-top:10px;">
-          尚未选择地区，请先在上方选择省份与区县
+          尚未选择地区，选完省份与区县后将自动免费获取天气
         </div>
+        <div class="btn-row" style="margin-top:12px;align-items:center;">
+          <button id="refreshWeatherBtn" class="btn btn-primary">刷新 7 天逐小时天气</button>
+          <select id="forecastDaysSelect" class="select" style="width:auto;height:36px;">
+            <option value="7">未来 7 天（整周）</option>
+            <option value="3">未来 3 天（72小时）</option>
+          </select>
+          <button id="clearCacheBtn" class="btn btn-secondary">清缓存</button>
+        </div>
+        <div id="weatherStatus" class="notice notice-ok" style="margin-top:12px;margin-bottom:0;"></div>
+        <div id="liveErrorBox" class="notice notice-danger hidden" style="margin-top:10px;margin-bottom:0;"></div>
       </div>
 
-      <!-- QWeather Live API Credentials -->
-      <div class="section-label"><span>和风天气 API 配置（仅存本地浏览器）</span></div>
-      <div class="panel panel-pad">
+      <!-- Optional Collapsible QWeather Fallback -->
+      <div class="section-label">
+        <span>备用天气源（默认 Open-Meteo 免 Key）</span>
+        <button id="toggleQWeatherBtn" class="link-btn">展开和风配置</button>
+      </div>
+      <div id="qweatherPanel" class="panel panel-pad hidden">
         <p class="panel-sub">
-          在 <a href="https://console.qweather.com/" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:none;">和风天气控制台</a> 注册免费项目后，填入专属 API Host 与 API Key（自带 30 分钟本地缓存）。
+          默认已使用 <strong>Open-Meteo</strong>（融合中国气象局 CMA & 欧洲中心模型，免注册、国内可直连）。若你已有
+          <a href="https://console.qweather.com/" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:none;">和风天气</a>
+          凭据，也可在此手动拉取对比：
         </p>
         <div class="form-grid">
           <div class="field">
@@ -497,19 +512,31 @@
             <input id="qwKey" class="input" type="password" placeholder="粘贴 API Key" />
           </div>
           <div class="field" style="grid-column: 1 / -1;">
-            <label>或 JWT Token（可选，填写则优先 Bearer 鉴权）</label>
+            <label>或 JWT Token（可选，优先 Bearer 鉴权）</label>
             <input id="qwJwt" class="input" type="password" placeholder="留空则使用上方 API Key" />
           </div>
         </div>
         <div class="btn-row" style="margin-top:12px;">
-          <button id="fetchLiveBtn" class="btn btn-primary">拉取和风 72 小时天气</button>
-          <button id="clearCacheBtn" class="btn btn-secondary">清除缓存</button>
+          <button id="fetchQWeatherBtn" class="btn btn-secondary">使用和风天气拉取</button>
         </div>
-        <div id="weatherStatus" class="notice notice-ok" style="margin-top:12px;margin-bottom:0;"></div>
-        <div id="liveErrorBox" class="notice notice-danger hidden" style="margin-top:10px;margin-bottom:0;"></div>
       </div>
 
-      <!-- Beginner Guide Re-open -->
+      <!-- Local Data Backup & Restore -->
+      <div class="section-label"><span>本地数据备份（防清缓存 / 换设备）</span></div>
+      <div class="panel panel-pad">
+        <p class="panel-sub">
+          你的课表、偏好滑块和打卡进度均自动保存在本地浏览器。建议每学期导入课表后导出 1 份备份文件保存。
+        </p>
+        <div class="btn-row">
+          <button id="exportBackupBtn" class="btn btn-secondary">导出个人备份 (.json)</button>
+          <label class="btn btn-secondary">
+            恢复备份 (.json)
+            <input id="importBackupInput" type="file" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Help & Preview Mode (at the VERY BOTTOM of 天气设置) -->
       <div class="section-label"><span>帮助与演示</span></div>
       <div class="panel">
         <div class="cell-row">
@@ -520,7 +547,6 @@
           <button id="showGuideAgainBtn" class="btn btn-secondary btn-xs">查看教程</button>
         </div>
 
-        <!-- Preview Mode Toggle at the VERY BOTTOM of 天气设置 -->
         <div class="cell-row">
           <div>
             <div style="font-size:13px;font-weight:500;">预览模式</div>

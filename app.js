@@ -85,6 +85,7 @@
     guideDismissed: false,
     prefsTouched: false,
     scenarioIdx: 0,
+    forecastDays: 7,
     // Region selection (Province -> City -> District), empty by default
     provinceName: '',
     cityName: '',
@@ -173,37 +174,62 @@
     return state.previewMode ? state.previewWeather : state.liveWeather;
   }
 
+  function buildBackupPayload() {
+    return {
+      version: 3,
+      exportedAt: new Date().toISOString(),
+      activePreset: state.activePreset,
+      previewMode: state.previewMode,
+      guideDismissed: state.guideDismissed,
+      prefsTouched: state.prefsTouched,
+      scenarioIdx: state.scenarioIdx,
+      forecastDays: state.forecastDays,
+      provinceName: state.provinceName,
+      cityName: state.cityName,
+      districtName: state.districtName,
+      lat: state.lat,
+      lon: state.lon,
+      qwHost: state.qwHost,
+      qwKey: state.qwKey,
+      qwJwt: state.qwJwt,
+      liveWeather: state.liveWeather,
+      liveWeatherLabel: state.liveWeatherLabel,
+      semesterStart: state.semesterStart,
+      semesterEnd: state.semesterEnd,
+      semesterTotalRuns: state.semesterTotalRuns,
+      semesterCompletedRuns: state.semesterCompletedRuns,
+      autoWeekCount: state.autoWeekCount,
+      allowedWeekdays: state.allowedWeekdays,
+      excludedDates: state.excludedDates,
+      manualSelectedStarts: state.manualSelectedStarts,
+      tolerance: state.tolerance,
+      rules: state.rules,
+      events: state.events
+    };
+  }
+
+  function applySavedPayload(saved) {
+    if (!saved || typeof saved !== 'object') return;
+    if (saved.tolerance) state.tolerance = Object.assign({}, PRESETS.comfort, saved.tolerance);
+    if (saved.rules) state.rules = Object.assign({}, state.rules, saved.rules);
+    [
+      'activePreset', 'previewMode', 'guideDismissed', 'prefsTouched', 'scenarioIdx', 'forecastDays',
+      'provinceName', 'cityName', 'districtName', 'lat', 'lon',
+      'qwHost', 'qwKey', 'qwJwt', 'liveWeatherLabel',
+      'semesterStart', 'semesterEnd', 'semesterTotalRuns', 'semesterCompletedRuns', 'autoWeekCount'
+    ].forEach((k) => {
+      if (saved[k] !== undefined) state[k] = saved[k];
+    });
+    if (Array.isArray(saved.liveWeather)) state.liveWeather = saved.liveWeather;
+    if (Array.isArray(saved.allowedWeekdays)) state.allowedWeekdays = saved.allowedWeekdays;
+    if (Array.isArray(saved.excludedDates)) state.excludedDates = saved.excludedDates;
+    if (Array.isArray(saved.manualSelectedStarts)) state.manualSelectedStarts = saved.manualSelectedStarts;
+    if (Array.isArray(saved.events)) state.events = saved.events;
+  }
+
   function saveState() {
     try {
-      const payload = {
-        activePreset: state.activePreset,
-        previewMode: state.previewMode,
-        guideDismissed: state.guideDismissed,
-        prefsTouched: state.prefsTouched,
-        scenarioIdx: state.scenarioIdx,
-        provinceName: state.provinceName,
-        cityName: state.cityName,
-        districtName: state.districtName,
-        lat: state.lat,
-        lon: state.lon,
-        qwHost: state.qwHost,
-        qwKey: state.qwKey,
-        qwJwt: state.qwJwt,
-        liveWeather: state.liveWeather,
-        liveWeatherLabel: state.liveWeatherLabel,
-        semesterStart: state.semesterStart,
-        semesterEnd: state.semesterEnd,
-        semesterTotalRuns: state.semesterTotalRuns,
-        semesterCompletedRuns: state.semesterCompletedRuns,
-        autoWeekCount: state.autoWeekCount,
-        allowedWeekdays: state.allowedWeekdays,
-        excludedDates: state.excludedDates,
-        manualSelectedStarts: state.manualSelectedStarts,
-        tolerance: state.tolerance,
-        rules: state.rules,
-        events: state.events
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(buildBackupPayload()));
     } catch (_) { /* ignore */ }
   }
 
@@ -211,22 +237,7 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
-      const saved = JSON.parse(raw);
-      if (saved.tolerance) state.tolerance = Object.assign({}, PRESETS.comfort, saved.tolerance);
-      if (saved.rules) state.rules = Object.assign({}, state.rules, saved.rules);
-      [
-        'activePreset', 'previewMode', 'guideDismissed', 'prefsTouched', 'scenarioIdx',
-        'provinceName', 'cityName', 'districtName', 'lat', 'lon',
-        'qwHost', 'qwKey', 'qwJwt', 'liveWeatherLabel',
-        'semesterStart', 'semesterEnd', 'semesterTotalRuns', 'semesterCompletedRuns', 'autoWeekCount'
-      ].forEach((k) => {
-        if (saved[k] !== undefined) state[k] = saved[k];
-      });
-      if (Array.isArray(saved.liveWeather)) state.liveWeather = saved.liveWeather;
-      if (Array.isArray(saved.allowedWeekdays)) state.allowedWeekdays = saved.allowedWeekdays;
-      if (Array.isArray(saved.excludedDates)) state.excludedDates = saved.excludedDates;
-      if (Array.isArray(saved.manualSelectedStarts)) state.manualSelectedStarts = saved.manualSelectedStarts;
-      if (Array.isArray(saved.events)) state.events = saved.events;
+      applySavedPayload(JSON.parse(raw));
     } catch (_) { /* ignore */ }
   }
 
@@ -528,7 +539,111 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
-  // ==================== QWeather Live API ====================
+  // ==================== Open-Meteo Default Keyless Weather API ====================
+  const WMO_MAP = {
+    0: ['晴', '100'], 1: ['晴间多云', '101'], 2: ['多云', '101'], 3: ['阴', '104'],
+    45: ['雾', '501'], 48: ['冻雾', '501'],
+    51: ['毛毛雨', '309'], 53: ['细雨', '309'], 55: ['较强细雨', '305'],
+    56: ['冻毛毛雨', '313'], 57: ['强冻雨', '313'],
+    61: ['小雨', '305'], 63: ['中雨', '306'], 65: ['大雨', '307'],
+    66: ['冻雨', '313'], 67: ['强冻雨', '313'],
+    71: ['小雪', '400'], 73: ['中雪', '401'], 75: ['大雪', '403'], 77: ['阵雪', '400'],
+    80: ['阵雨', '300'], 81: ['较强阵雨', '306'], 82: ['暴雨', '310'],
+    85: ['小阵雪', '400'], 86: ['暴雪', '403'],
+    95: ['雷阵雨', '302'], 96: ['雷阵雨伴冰雹', '304'], 99: ['强雷暴冰雹', '304']
+  };
+
+  function msToBeaufort(ms) {
+    const thresholds = [0.3, 1.6, 3.4, 5.5, 8.0, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7];
+    for (let i = 0; i < thresholds.length; i++) {
+      if (ms < thresholds[i]) return i;
+    }
+    return 12;
+  }
+
+  function parseOpenMeteoHourly(data) {
+    const h = (data && data.hourly) || {};
+    const times = h.time || [];
+    const nowFloor = Math.floor(Date.now() / 3600000) * 3600000;
+    const list = [];
+    for (let i = 0; i < times.length; i++) {
+      const timeMs = parseIsoSafe(times[i]);
+      if (isNaN(timeMs) || timeMs < nowFloor) continue;
+      const wmo = Number((h.weather_code && h.weather_code[i]) ?? 0);
+      const mapped = WMO_MAP[wmo] || ['多云', '101'];
+      const precipMm = Number(Number((h.precipitation && h.precipitation[i]) ?? 0).toFixed(2));
+      const windMs = Number((h.wind_speed_10m && h.wind_speed_10m[i]) ?? 2);
+      // Upgrade heavy rainfall (>= 10mm/h) to severe rainstorm code
+      const code = precipMm >= 10 && !SEVERE_CODES.has(mapped[1]) ? '310' : mapped[1];
+      const text = precipMm >= 10 && mapped[0].includes('雨') ? '暴雨' : mapped[0];
+      list.push({
+        timeMs,
+        temp: Number(Number((h.temperature_2m && h.temperature_2m[i]) ?? 18).toFixed(1)),
+        feelsLike: Number(Number((h.apparent_temperature && h.apparent_temperature[i]) ?? 18).toFixed(1)),
+        conditionText: text,
+        conditionCode: code,
+        precipMm,
+        precipProb: Math.round(Number((h.precipitation_probability && h.precipitation_probability[i]) ?? 0)),
+        humidity: Math.round(Number((h.relative_humidity_2m && h.relative_humidity_2m[i]) ?? 55)),
+        windScale: msToBeaufort(windMs),
+        uvIndex: Number(Number((h.uv_index && h.uv_index[i]) ?? 0).toFixed(1))
+      });
+    }
+    return list.sort((a, b) => a.timeMs - b.timeMs);
+  }
+
+  async function fetchOpenMeteoWeather(forceRefresh = false) {
+    const customKw = $('customDistrictInput').value.trim();
+    if (customKw) {
+      const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(customKw)}&count=1&language=zh&format=json`;
+      const geoResp = await fetch(geoUrl);
+      if (!geoResp.ok) throw new Error('地理编码搜索失败，请检查网络连接');
+      const geoData = await geoResp.json();
+      const loc = geoData.results && geoData.results[0];
+      if (!loc) throw new Error(`未搜索到地区「${customKw}」，请尝试使用上方省/市/区下拉框`);
+      state.provinceName = loc.admin1 || state.provinceName;
+      state.cityName = loc.admin2 && loc.admin2 !== loc.admin1 ? loc.admin2 : '';
+      state.districtName = loc.name || customKw;
+      state.lat = Number(Number(loc.latitude).toFixed(2));
+      state.lon = Number(Number(loc.longitude).toFixed(2));
+    }
+
+    if (state.lat === null || state.lon === null) {
+      throw new Error('请先在上方选择你所在的省 / 市 / 区');
+    }
+
+    const days = Number(state.forecastDays) === 3 ? 3 : 7;
+    const latR = Number(state.lat).toFixed(2);
+    const lonR = Number(state.lon).toFixed(2);
+    const cacheKey = `${WEATHER_CACHE_PREFIX}om_${latR}_${lonR}_${days}d`;
+    if (!forceRefresh) {
+      try {
+        const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        if (cached && Date.now() - cached.savedAt < 30 * 60 * 1000 && Array.isArray(cached.weather)) {
+          return { weather: cached.weather, label: `${cached.label}（本地缓存）` };
+        }
+      } catch (_) { /* ignore */ }
+    }
+
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${latR}&longitude=${lonR}` +
+      `&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,uv_index` +
+      `&wind_speed_unit=ms&timezone=Asia%2FShanghai&forecast_days=${days}`;
+
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`Open-Meteo 天气请求失败 (HTTP ${resp.status})`);
+    const data = await resp.json();
+    const weather = parseOpenMeteoHourly(data);
+    if (!weather.length) throw new Error('未返回有效的逐小时天气数据');
+    const label = `Open-Meteo 免费气象（未来 ${days} 天）`;
+
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), weather, label }));
+    } catch (_) { /* ignore */ }
+    return { weather, label };
+  }
+
+  // ==================== Optional Fallback: QWeather Live API ====================
   function parseV1Hourly(data) {
     return ((data && data.hours) || []).map((item) => {
       const temp = Number((item.temperature && item.temperature.value) ?? 18);
@@ -963,14 +1078,15 @@
   function renderChart(plan) {
     const weather = getActiveWeather();
     if (!weather.length) {
-      $('chartWrap').innerHTML = `<div style="text-align:center;padding:24px 10px;color:var(--muted);font-size:12.5px;">暂未获取逐小时天气数据。请在「天气设置」选择所在省/区并拉取和风天气，或在底部开启「预览模式」体验。</div>`;
+      $('chartWrap').innerHTML = `<div style="text-align:center;padding:24px 10px;color:var(--muted);font-size:12.5px;">暂未获取逐小时天气。在「天气设置」选择所在省/区即可免 Key 自动拉取未来 7 天天气，或打开底部「预览模式」。</div>`;
       return;
     }
 
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     const tempStroke = isDark ? '#e5e5e5' : '#191919';
     const recLabelColor = isDark ? '#fb923c' : '#c2410c';
-    const W = 700, H = 190, padL = 34, padR = 34, padT = 18, padB = 26;
+    const isLongSpan = weather.length > 80;
+    const W = isLongSpan ? 920 : 700, H = 190, padL = 34, padR = 34, padT = 18, padB = 26;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const t0 = weather[0].timeMs, tSpan = Math.max(1, weather[weather.length - 1].timeMs - t0);
     const xOf = (ms) => padL + ((ms - t0) / tSpan) * plotW;
@@ -990,7 +1106,7 @@
         + `<text x="${(x1 + 3).toFixed(1)}" y="${padT + 12}" fill="${recLabelColor}" font-size="11" font-weight="700">#${i + 1}</text>`;
     }).join('');
 
-    const barW = Math.max(3, plotW / weather.length - 1.8);
+    const barW = Math.max(2.5, plotW / weather.length - 1.2);
     const rainBars = weather.map((w) => {
       if (w.precipMm <= 0) return '';
       const x = xOf(w.timeMs) - barW / 2;
@@ -1001,17 +1117,18 @@
     const tempPts = weather.map((w) => `${xOf(w.timeMs).toFixed(1)},${yTemp(w.temp).toFixed(1)}`).join(' ');
     const yPThresh = yPrecip(state.tolerance.maxPrecipMm);
 
-    const tickStep = Math.max(1, Math.floor(weather.length / 6));
+    const tickStep = isLongSpan ? 24 : Math.max(1, Math.floor(weather.length / 6));
     const xTicks = [];
     for (let i = 0; i < weather.length; i += tickStep) {
       const w = weather[i];
       const d = new Date(w.timeMs);
-      const label = d.getHours() === 0 ? `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}` : `${pad2(d.getHours())}:00`;
+      const label = (isLongSpan || d.getHours() === 0) ? `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}` : `${pad2(d.getHours())}:00`;
       xTicks.push(`<text x="${xOf(w.timeMs).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="11">${label}</text>`);
     }
 
+    const minCssWidth = isLongSpan ? '620px' : '460px';
     $('chartWrap').innerHTML = `
-      <svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:460px;height:auto;display:block;">
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:${minCssWidth};height:auto;display:block;">
         <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--border)" stroke-width="0.8" />
         ${rainBars}
         ${recRects}
@@ -1141,11 +1258,13 @@
 
     // Topbar & Status
     $('topbarCity').textContent = getSelectedLocationDisplay();
+    $('forecastDaysSelect').value = String(state.forecastDays || 7);
+    $('refreshWeatherBtn').textContent = `刷新 ${Number(state.forecastDays) === 3 ? 3 : 7} 天逐小时天气`;
     $('weatherStatus').textContent = state.previewMode
       ? `当前为「预览模式」：${SCENARIOS[state.scenarioIdx]}（72 小时模拟天气）`
       : (state.liveWeather.length
           ? `已接入：${state.liveWeatherLabel}（${getFullLocationDisplay()}，${state.liveWeather.length} 小时预报）`
-          : '尚未拉取和风天气。选好省/区并填完凭据后点击上方按钮获取。');
+          : '选完省 / 市 / 区后会自动免费获取未来 7 天逐小时天气，无需注册与 Key。');
 
     $('kpiSemester').textContent = `${state.semesterCompletedRuns} / ${state.semesterTotalRuns}`;
     $('kpiWeekTarget').textContent = `${plan.effectiveTarget} 次`;
@@ -1415,7 +1534,31 @@
     $('quickScenario').onchange = (e) => switchScenario(e.target.value);
     $('selScenarioSettings').onchange = (e) => switchScenario(e.target.value);
 
-    // All-China Province -> City -> District Cascading Handlers
+    // Shared Open-Meteo keyless fetch runner
+    const runOpenMeteoFetch = async (silent = false) => {
+      const errBox = $('liveErrorBox');
+      errBox.classList.add('hidden');
+      $('refreshWeatherBtn').textContent = '正在获取天气...';
+      try {
+        const res = await fetchOpenMeteoWeather(!silent);
+        state.previewMode = false;
+        state.liveWeather = res.weather;
+        state.liveWeatherLabel = res.label;
+        state.manualSelectedStarts = [];
+        saveState();
+        renderAll();
+        if (!silent) {
+          $('weatherStatus').textContent = `已更新：${res.label}（${getFullLocationDisplay()}，${res.weather.length} 小时）`;
+        }
+      } catch (err) {
+        errBox.textContent = err.message || '获取天气失败，请检查网络连接后重试';
+        errBox.classList.remove('hidden');
+      } finally {
+        $('refreshWeatherBtn').textContent = `刷新 ${Number(state.forecastDays) === 3 ? 3 : 7} 天逐小时天气`;
+      }
+    };
+
+    // All-China Province -> City -> District Cascading Handlers (Auto-fetch weather once coords ready!)
     $('selProvince').onchange = (e) => {
       state.provinceName = e.target.value;
       state.cityName = '';
@@ -1432,6 +1575,7 @@
       syncCoordsFromRegion();
       saveState();
       renderAll();
+      if (state.lat !== null && state.lon !== null) runOpenMeteoFetch(true);
     };
     $('selDistrict').onchange = (e) => {
       state.districtName = e.target.value;
@@ -1439,6 +1583,7 @@
       syncCoordsFromRegion();
       saveState();
       renderAll();
+      if (state.lat !== null && state.lon !== null) runOpenMeteoFetch(true);
     };
 
     // Semester & Prefs Controls
@@ -1596,14 +1741,33 @@
       downloadFile(buildIcsString(state.lastPlan.selected, true), 'campus_run_plan.ics', 'text/calendar;charset=utf-8');
     };
 
-    // Tab 4: QWeather Credentials & Fetch
+    // Tab 4: Open-Meteo Default Fetch, Forecast Days, Optional QWeather Fallback & Backup
+    $('refreshWeatherBtn').onclick = () => runOpenMeteoFetch(false);
+    $('forecastDaysSelect').onchange = (e) => {
+      state.forecastDays = Number(e.target.value) === 3 ? 3 : 7;
+      saveState();
+      renderAll();
+      if (state.lat !== null && state.lon !== null && !state.previewMode) {
+        runOpenMeteoFetch(true);
+      }
+    };
+    $('clearCacheBtn').onclick = () => {
+      Object.keys(localStorage).forEach((k) => { if (k.startsWith(WEATHER_CACHE_PREFIX)) localStorage.removeItem(k); });
+      alert('已清除本地天气缓存。');
+    };
+
+    $('toggleQWeatherBtn').onclick = () => {
+      const panel = $('qweatherPanel');
+      const isHidden = panel.classList.toggle('hidden');
+      $('toggleQWeatherBtn').textContent = isHidden ? '展开和风配置' : '收起和风配置';
+    };
     ['qwHost', 'qwKey', 'qwJwt'].forEach((id) => {
       $(id).oninput = (e) => { state[id] = e.target.value; saveState(); };
     });
-    $('fetchLiveBtn').onclick = async () => {
+    $('fetchQWeatherBtn').onclick = async () => {
       const errBox = $('liveErrorBox');
       errBox.classList.add('hidden');
-      $('fetchLiveBtn').textContent = '正在拉取和风天气...';
+      $('fetchQWeatherBtn').textContent = '正在拉取和风天气...';
       try {
         const res = await fetchLiveQWeather();
         state.previewMode = false;
@@ -1612,23 +1776,54 @@
         state.manualSelectedStarts = [];
         saveState();
         renderAll();
-        alert(`已更新 ${getFullLocationDisplay()} 未来 ${res.weather.length} 小时天气`);
       } catch (err) {
         errBox.textContent = err.message || '请求失败，请检查地区与和风凭据';
         errBox.classList.remove('hidden');
       } finally {
-        $('fetchLiveBtn').textContent = '拉取和风 72 小时天气';
+        $('fetchQWeatherBtn').textContent = '使用和风天气拉取';
       }
     };
-    $('clearCacheBtn').onclick = () => {
-      Object.keys(localStorage).forEach((k) => { if (k.startsWith(WEATHER_CACHE_PREFIX)) localStorage.removeItem(k); });
-      alert('已清除本地天气缓存。');
+
+    // JSON Backup Export & Restore
+    $('exportBackupBtn').onclick = () => {
+      const stamp = dayKey(Date.now());
+      downloadFile(JSON.stringify(buildBackupPayload(), null, 2), `campus_run_backup_${stamp}.json`, 'application/json;charset=utf-8');
+    };
+    $('importBackupInput').onchange = (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || '{}'));
+          if (!parsed || typeof parsed !== 'object' || !('tolerance' in parsed || 'events' in parsed)) {
+            throw new Error('无效的备份文件');
+          }
+          applySavedPayload(parsed);
+          saveState();
+          renderAll();
+          if (state.lat !== null && state.lon !== null && !state.previewMode) {
+            runOpenMeteoFetch(true);
+          }
+          alert(`已成功恢复备份（包含 ${state.events.length} 节课程与全部个人设置）！`);
+        } catch (err) {
+          alert('恢复备份失败：请确认选择的是本软件导出的 .json 文件。');
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file, 'utf-8');
     };
 
     // 4-Tab Navigation
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.onclick = () => switchTab(btn.dataset.tab);
     });
+
+    // Auto-load weather on boot for returning users who already selected a region
+    if (state.lat !== null && state.lon !== null && !state.previewMode) {
+      setTimeout(() => runOpenMeteoFetch(true), 0);
+    }
   }
 
   // ==================== Boot ====================
