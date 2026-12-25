@@ -131,10 +131,11 @@ body {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-size: 12px;
   color: var(--muted);
   min-width: 0;
+  max-width: 112px;
   overflow: hidden;
 }
 
@@ -443,9 +444,76 @@ body {
 }
 
 .week-row.is-current .date-chip {
-  background: var(--rec-orange-soft);
-  border-color: var(--rec-orange-border);
-  color: var(--rec-orange-dark);
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary-dark);
+}
+
+/* Onboarding 3-Step Guide (WeChat Clean List Style) */
+.guide-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  border-top: 0.5px solid var(--divider);
+}
+
+.guide-row:first-child { border-top: none; }
+
+.guide-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.guide-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.2px solid var(--icon);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.guide-num.done {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.guide-num.done .ic {
+  color: #ffffff;
+}
+
+.guide-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.guide-desc {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.preview-banner {
+  background: var(--primary-soft);
+  border-bottom: 0.5px solid var(--primary-border);
+  color: var(--primary-dark);
+  padding: 7px 14px;
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Preset Pills */
@@ -744,9 +812,9 @@ input[type="range"]::-moz-range-thumb {
   width: 36px;
   height: 36px;
   border-radius: 6px;
-  background: var(--rec-orange-soft);
-  border: 0.5px solid var(--rec-orange-border);
-  color: var(--rec-orange-dark);
+  background: var(--primary-soft);
+  border: 0.5px solid var(--primary-border);
+  color: var(--primary-dark);
   font-weight: 700;
   font-size: 13px;
   display: flex;
@@ -774,9 +842,9 @@ input[type="range"]::-moz-range-thumb {
   font-size: 10.5px;
   padding: 1px 5px;
   border-radius: 3px;
-  background: var(--rec-orange-soft);
-  color: var(--rec-orange-dark);
-  border: 0.5px solid var(--rec-orange-border);
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+  border: 0.5px solid var(--primary-border);
 }
 
 .rec-score {
@@ -787,7 +855,7 @@ input[type="range"]::-moz-range-thumb {
 .score-num {
   font-size: 19px;
   font-weight: 700;
-  color: var(--rec-orange);
+  color: var(--primary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -814,8 +882,8 @@ input[type="range"]::-moz-range-thumb {
 .note-line {
   font-size: 12.5px;
   color: var(--text);
-  background: var(--rec-orange-soft);
-  border-left: 2.5px solid var(--rec-orange);
+  background: var(--primary-soft);
+  border-left: 2.5px solid var(--primary);
   padding: 6px 10px;
   border-radius: 0 4px 4px 0;
 }
@@ -875,10 +943,10 @@ input[type="range"]::-moz-range-thumb {
 
 .btn-primary .ic { color: #ffffff; }
 
-.btn-orange {
-  background: var(--rec-orange-soft);
-  border-color: var(--rec-orange-border);
-  color: var(--rec-orange-dark);
+.btn-picked {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary-dark);
 }
 
 .btn-secondary {

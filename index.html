@@ -17,9 +17,9 @@
   <!-- Flat Sticky Top Bar -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="topbar-left">
+      <div id="topbarLocationBtn" class="topbar-left" style="cursor:pointer;" title="点击选择所在省/区">
         <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span>
-        <span id="topbarCity" class="topbar-city">北京</span>
+        <span id="topbarCity" class="topbar-city">未选地区</span>
       </div>
       <h1 id="topbarTitle" class="topbar-title">跑步安排</h1>
       <div class="topbar-right">
@@ -30,17 +30,23 @@
     </div>
   </header>
 
+  <!-- Active Preview Mode Banner -->
+  <div id="previewBanner" class="preview-banner hidden">
+    <span>当前处于「预览模式」（使用示例 16 周课表与模拟天气）</span>
+    <button id="exitPreviewQuickBtn" class="link-btn" style="padding:0;">退出预览</button>
+  </div>
+
   <div class="container">
     <!-- ==================== TAB 1: 跑步安排 ==================== -->
     <main id="tab-plan">
-      <!-- Quick Scenario Strip (Mock mode only) -->
-      <div id="quickScenarioWrap" class="strip-bar">
+      <!-- Quick Scenario Strip (Visible ONLY in Preview Mode) -->
+      <div id="quickScenarioWrap" class="strip-bar hidden">
         <div class="flat-select-wrap">
           <span class="ic ic-sm ic-muted"><svg viewBox="0 0 24 24"><path d="M17.5 19H7a4 4 0 1 1 .9-7.9A5.5 5.5 0 0 1 18.6 12a3.5 3.5 0 0 1-1.1 7z"/></svg></span>
-          <select id="quickScenario" class="flat-select" aria-label="切换演示天气场景">
-            <option value="0">模拟天气：多变天气周（晴转小雨 + 大风）</option>
-            <option value="1">模拟天气：梅雨/期末死线周（连续降雨）</option>
-            <option value="2">模拟天气：盛夏高温 + 雷阵雨周</option>
+          <select id="quickScenario" class="flat-select" aria-label="切换预览模拟天气场景">
+            <option value="0">预览天气：多变天气周（晴转小雨 + 大风）</option>
+            <option value="1">预览天气：梅雨/期末死线周（连续降雨）</option>
+            <option value="2">预览天气：盛夏高温 + 雷阵雨周</option>
           </select>
         </div>
       </div>
@@ -52,13 +58,57 @@
           <div class="kpi-lbl">本学期进度</div>
         </div>
         <div class="kpi-cell">
-          <div id="kpiWeekTarget" class="kpi-val is-orange">3 次</div>
+          <div id="kpiWeekTarget" class="kpi-val is-tiffany">3 次</div>
           <div class="kpi-lbl">本周建议次数</div>
         </div>
         <div class="kpi-cell">
           <div id="kpiEligible" class="kpi-val">0 / 0</div>
           <div class="kpi-lbl">可跑 / 空闲窗口</div>
         </div>
+      </div>
+
+      <!-- Beginner 3-Step Onboarding Guide (Shown when clean/not yet configured) -->
+      <div id="onboardingSection" class="hidden">
+        <div class="section-label">
+          <span>新手入门 · 3 步开始规划</span>
+          <button id="dismissGuideBtn" class="link-btn">隐藏教程</button>
+        </div>
+        <section class="panel">
+          <div class="guide-row">
+            <div class="guide-left">
+              <div id="guideNum1" class="guide-num">1</div>
+              <div>
+                <div class="guide-title">选择所在省与区，接入和风天气</div>
+                <div class="guide-desc">在「天气设置」选择学校所在地区并填入和风 API 凭据</div>
+              </div>
+            </div>
+            <button data-goto="settings" class="btn btn-secondary btn-xs goto-tab-btn">去设置</button>
+          </div>
+          <div class="guide-row">
+            <div class="guide-left">
+              <div id="guideNum2" class="guide-num">2</div>
+              <div>
+                <div class="guide-title">一次性导入本学期课表</div>
+                <div class="guide-desc">在「课表」导入 WakeUp / 小爱导出的 .ics 或手动添加</div>
+              </div>
+            </div>
+            <button data-goto="schedule" class="btn btn-secondary btn-xs goto-tab-btn">去导入</button>
+          </div>
+          <div class="guide-row">
+            <div class="guide-left">
+              <div id="guideNum3" class="guide-num">3</div>
+              <div>
+                <div class="guide-title">设定学期次数与喜欢的跑步天气</div>
+                <div class="guide-desc">在「规则偏好」调节滑块、学期总次数与周末/特定排除日</div>
+              </div>
+            </div>
+            <button data-goto="prefs" class="btn btn-secondary btn-xs goto-tab-btn">去调节</button>
+          </div>
+          <div class="cell-row" style="background:var(--surface);">
+            <span style="font-size:12px;color:var(--muted);">想先直接看示例效果？可在「天气设置」最底部打开预览模式。</span>
+            <button id="jumpPreviewHintBtn" class="link-btn">去开启</button>
+          </div>
+        </section>
       </div>
 
       <!-- Rush / Weather Alert -->
@@ -77,7 +127,7 @@
         <div id="chartWrap" class="chart-scroll"></div>
       </section>
 
-      <!-- 2. Weekly Recommended / Self-Selected Run Schedule -->
+      <!-- 2. Weekly Recommended / Self-Selected Run Schedule (Tiffany Blue) -->
       <div class="section-label">
         <span id="recTitle">本周校园跑安排</span>
         <div class="label-actions">
@@ -90,7 +140,7 @@
       </div>
       <section id="recCards" class="rec-list"></section>
 
-      <!-- 3. All Free-Slot Diagnostics (Also Supports Manual Self-Pick!) -->
+      <!-- 3. All Free-Slot Diagnostics -->
       <div class="section-label">
         <span id="diagTitle">全部空闲窗口诊断</span>
         <button id="toggleDiagBtn" class="link-btn">
@@ -117,8 +167,8 @@
           <div class="progress-track">
             <div id="semesterProgressFill" class="progress-fill" style="width:0%"></div>
           </div>
-          <div id="semesterHintText" style="font-size:11.5px;color:var(--muted);margin-top:6px;">
-            已结合整学期课表忙碌度与排除日期，自动生成每周大致建议跑步日；临近当周时再根据实时天气细排具体时段。
+          <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">
+            结合整学期课表忙碌度与排除日期先生成每周大致跑步日，临近当周再按实时天气细排具体时段。
           </div>
         </div>
         <div id="semesterWeeksList" class="week-plan-list hidden"></div>
@@ -127,7 +177,6 @@
 
     <!-- ==================== TAB 2: 规则与偏好设置 ==================== -->
     <section id="tab-prefs" class="hidden">
-      <!-- Semester Target & Weekly Mode -->
       <div class="section-label"><span>本学期总跑步目标</span></div>
       <div class="panel panel-pad">
         <div class="form-grid">
@@ -169,15 +218,15 @@
 
       <!-- Allowed Weekdays & Excluded Specific Dates -->
       <div class="section-label">
-        <span>跑步日期偏好（周末 / 特定日期要不要跑）</span>
-        <button id="toggleWeekendQuickBtn" class="link-btn">仅工作日跑</button>
+        <span>跑步日期偏好（周末 / 特定日期）</span>
+        <button id="toggleWeekendQuickBtn" class="link-btn">关闭周末</button>
       </div>
       <div class="panel panel-pad">
-        <p class="panel-sub">点亮为可安排跑步的星期，灰掉则整学期排期和本周推荐都会自动跳过：</p>
+        <p class="panel-sub">点亮表示可安排跑步的星期，灰掉则整学期排期和本周推荐都会自动跳过：</p>
         <div id="weekdayGrid" class="weekday-grid"></div>
 
         <div style="margin-top:14px;padding-top:12px;border-top:0.5px solid var(--divider);">
-          <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px;">添加特定不想跑的某一天（如考试日、出游、休息日）</label>
+          <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:6px;">添加特定不想跑的某一天（如考试日、休息日）</label>
           <div class="btn-row">
             <input id="excludeDateInput" class="input" type="date" style="flex:1;min-width:150px;" />
             <button id="addExcludeDateBtn" class="btn btn-secondary">添加排除日</button>
@@ -344,7 +393,7 @@
       <div class="section-label"><span>一次性导入整学期课表</span></div>
       <div class="panel panel-pad">
         <p class="panel-sub">
-          支持 WakeUp 课程表 / 小爱课程表 / Apple / Google 日历导出的整学期 .ics（自动展开整学期每周重复课）或 .csv，所有数据仅保存在本地浏览器。
+          支持 WakeUp 课程表 / 小爱课程表 / Apple / Google 日历导出的整学期 .ics（自动展开每周重复课）或 .csv，所有数据仅保存在本地浏览器。
         </p>
         <div class="btn-row">
           <label class="btn btn-primary">
@@ -352,8 +401,7 @@
             导入整学期 .ics / .csv
             <input id="scheduleFileInput" type="file" accept=".ics,.csv" class="hidden" />
           </label>
-          <button id="resetSampleBtn" class="btn btn-secondary">载入16周示例课表</button>
-          <button id="downloadSampleIcsBtn" class="btn btn-secondary">下载示例 .ics</button>
+          <button id="downloadSampleIcsBtn" class="btn btn-secondary">下载 .ics 模板</button>
         </div>
         <div id="importFeedback" class="notice notice-ok hidden" style="margin-top:10px;margin-bottom:0;"></div>
       </div>
@@ -407,72 +455,89 @@
 
     <!-- ==================== TAB 4: 天气设置 ==================== -->
     <section id="tab-settings" class="hidden">
-      <div class="section-label"><span>天气数据源</span></div>
-      <div class="panel panel-pad">
-        <div class="btn-row">
-          <button id="modeMockBtn" class="btn btn-primary">演示模拟模式</button>
-          <button id="modeLiveBtn" class="btn btn-secondary">和风天气实时 API</button>
-        </div>
-        <div id="weatherStatus" class="notice notice-ok" style="margin-top:12px;margin-bottom:0;"></div>
-      </div>
-
-      <div class="section-label"><span>高校位置</span></div>
+      <!-- Province -> City -> District Cascading Picker (All 34 Provinces, No Preset/GPS) -->
+      <div class="section-label"><span>选择所在地区（全国省 / 市 / 区）</span></div>
       <div class="panel panel-pad">
         <div class="form-grid">
           <div class="field">
-            <label>热门高校城市</label>
+            <label>省 / 直辖市 / 自治区</label>
+            <select id="selProvince" class="select"></select>
+          </div>
+          <div id="cityFieldWrap" class="field hidden">
+            <label>地级市 / 州</label>
             <select id="selCity" class="select"></select>
           </div>
+          <div id="districtFieldWrap" class="field hidden">
+            <label>区 / 县</label>
+            <select id="selDistrict" class="select"></select>
+          </div>
           <div class="field">
-            <label>或输入城市/区县（和风 GeoAPI）</label>
-            <input id="customCityInput" class="input" placeholder="如：海淀、江宁、洪山" />
+            <label>或手填区县/乡镇（可选，走和风 GeoAPI 精查）</label>
+            <input id="customDistrictInput" class="input" placeholder="如列表中没有，可直接输入区县名" />
           </div>
         </div>
-        <div class="btn-row" style="margin-top:12px;align-items:center;">
-          <button id="gpsBtn" class="btn btn-secondary">
-            <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span>
-            自动定位学校
-          </button>
-          <span id="coordReadout" style="font-size:12px;color:var(--muted);"></span>
+        <div id="regionReadout" style="font-size:12px;color:var(--muted);margin-top:10px;">
+          尚未选择地区，请先在上方选择省份与区县
         </div>
       </div>
 
-      <div id="mockConfigCard">
-        <div class="section-label"><span>演示天气场景</span></div>
-        <div class="panel panel-pad">
-          <select id="selScenarioSettings" class="select">
-            <option value="0">多变天气周（含晴天 + 小雨 + 大风）</option>
-            <option value="1">梅雨/期末死线周（连续降雨，测试死线解锁）</option>
-            <option value="2">盛夏高温 + 雷阵雨周（测试高危拦截）</option>
-          </select>
+      <!-- QWeather Live API Credentials -->
+      <div class="section-label"><span>和风天气 API 配置（仅存本地浏览器）</span></div>
+      <div class="panel panel-pad">
+        <p class="panel-sub">
+          在 <a href="https://console.qweather.com/" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:none;">和风天气控制台</a> 注册免费项目后，填入专属 API Host 与 API Key（自带 30 分钟本地缓存）。
+        </p>
+        <div class="form-grid">
+          <div class="field">
+            <label>和风专属 API Host</label>
+            <input id="qwHost" class="input" placeholder="例如：abc1234xyz.qweatherapi.com" />
+          </div>
+          <div class="field">
+            <label>和风 API Key（X-QW-Api-Key）</label>
+            <input id="qwKey" class="input" type="password" placeholder="粘贴 API Key" />
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
+            <label>或 JWT Token（可选，填写则优先 Bearer 鉴权）</label>
+            <input id="qwJwt" class="input" type="password" placeholder="留空则使用上方 API Key" />
+          </div>
         </div>
+        <div class="btn-row" style="margin-top:12px;">
+          <button id="fetchLiveBtn" class="btn btn-primary">拉取和风 72 小时天气</button>
+          <button id="clearCacheBtn" class="btn btn-secondary">清除缓存</button>
+        </div>
+        <div id="weatherStatus" class="notice notice-ok" style="margin-top:12px;margin-bottom:0;"></div>
+        <div id="liveErrorBox" class="notice notice-danger hidden" style="margin-top:10px;margin-bottom:0;"></div>
       </div>
 
-      <div id="liveConfigCard" class="hidden">
-        <div class="section-label"><span>和风天气凭据（仅存本地浏览器）</span></div>
-        <div class="panel panel-pad">
-          <p class="panel-sub">
-            前往 <a href="https://console.qweather.com/" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:none;">和风天气控制台</a> 获取专属 API Host 与 API Key（自动缓存 30 分钟省额度）。
-          </p>
-          <div class="form-grid">
-            <div class="field">
-              <label>和风专属 API Host</label>
-              <input id="qwHost" class="input" placeholder="例如：abc1234xyz.qweatherapi.com" />
-            </div>
-            <div class="field">
-              <label>和风 API Key（X-QW-Api-Key）</label>
-              <input id="qwKey" class="input" type="password" placeholder="粘贴 API Key" />
-            </div>
-            <div class="field" style="grid-column: 1 / -1;">
-              <label>或 JWT Token（可选，优先 Bearer 鉴权）</label>
-              <input id="qwJwt" class="input" type="password" placeholder="留空则使用上方 API Key" />
-            </div>
+      <!-- Beginner Guide Re-open -->
+      <div class="section-label"><span>帮助与演示</span></div>
+      <div class="panel">
+        <div class="cell-row">
+          <div>
+            <div style="font-size:13px;font-weight:500;">显示新手入门教程</div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">在「跑步安排」顶部展示 3 步上手引导</div>
           </div>
-          <div class="btn-row" style="margin-top:12px;">
-            <button id="fetchLiveBtn" class="btn btn-primary">拉取和风 72 小时天气</button>
-            <button id="clearCacheBtn" class="btn btn-secondary">清除缓存</button>
+          <button id="showGuideAgainBtn" class="btn btn-secondary btn-xs">查看教程</button>
+        </div>
+
+        <!-- Preview Mode Toggle at the VERY BOTTOM of 天气设置 -->
+        <div class="cell-row">
+          <div>
+            <div style="font-size:13px;font-weight:500;">预览模式</div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">打开后载入示例 16 周课表与模拟天气用于演示；关闭后恢复你的真实数据</div>
           </div>
-          <div id="liveErrorBox" class="notice notice-danger hidden" style="margin-top:10px;margin-bottom:0;"></div>
+          <input id="chkPreviewMode" type="checkbox" class="wx-switch" />
+        </div>
+
+        <div id="previewScenarioBox" class="panel-pad hidden" style="border-top:0.5px solid var(--divider);background:var(--surface);">
+          <div class="field">
+            <label>预览模式模拟天气场景</label>
+            <select id="selScenarioSettings" class="select">
+              <option value="0">多变天气周（含晴天 + 小雨 + 大风）</option>
+              <option value="1">梅雨/期末死线周（连续降雨，测试死线解锁）</option>
+              <option value="2">盛夏高温 + 雷阵雨周（测试高危拦截）</option>
+            </select>
+          </div>
         </div>
       </div>
     </section>
@@ -500,6 +565,7 @@
     </div>
   </nav>
 
+  <script src="./regions.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

@@ -1,14 +1,15 @@
 /**
- * 校园跑智能规划助手 · 4-Tab WeChat Flat + Tiffany Blue + Orange Recs + Semester & Weekly Engine
- * 零外部 CDN 依赖；支持整学期课程导入、学期总次数宏观排期、周/日排除、和风天气细排与手动自选。
+ * 校园跑智能规划助手 · 4-Tab WeChat Flat + Tiffany Blue + Orange Chart Highlight
+ * 默认干净启动（无预设地区、无预设课表、无预设天气），带新手 3 步教程；
+ * 全国 34 省 -> 市 -> 区 级联选择；「天气设置」最底部提供一键「预览模式」开关。
  */
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'campus_run_web_state_v2';
+  const STORAGE_KEY = 'campus_run_web_state_v3';
   const WEATHER_CACHE_PREFIX = 'campus_run_qw_cache_';
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-  const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // 周一 ~ 周日
+  const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
   const SEVERE_CODES = new Set(['302', '303', '304', '310', '311', '312', '313', '316', '317', '318', '403', '507', '508']);
   const SEVERE_KEYWORDS = ['雷', '冰雹', '暴雨', '冻雨', '暴雪', '沙尘暴', '台风', '龙卷'];
 
@@ -18,7 +19,6 @@
     '盛夏高温 + 雷阵雨周'
   ];
 
-  // Minimalist 1.65px black-line SVG icon set
   const SVG = {
     sun: '<span class="ic ic-sm"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg></span>',
     rain: '<span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M16.5 15.5H7.2a3.7 3.7 0 0 1-.5-7.3A5 5 0 0 1 16.4 9a3.2 3.2 0 0 1 .1 6.5z"/><path d="M9 19l-1 2M13 19l-1 2M17 19l-1 2"/></svg></span>',
@@ -29,32 +29,8 @@
     wind: '<span class="ic ic-sm ic-muted"><svg viewBox="0 0 24 24"><path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2 2 0 1 1-2 2"/></svg></span>',
     alert: '<span class="ic ic-sm" style="color:currentColor;margin-top:1px;"><svg viewBox="0 0 24 24"><path d="M10.3 3.9L2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4.5"/><path d="M12 17h.01"/></svg></span>',
     trash: '<span class="ic ic-sm" style="color:currentColor;"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l1 13h9l1-13"/></svg></span>',
-    pin: '<span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg></span>',
     check: '<span class="ic ic-sm" style="color:currentColor;"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span>'
   };
-
-  const CITIES = [
-    { name: '北京', lat: 39.90, lon: 116.41 },
-    { name: '上海', lat: 31.23, lon: 121.47 },
-    { name: '南京', lat: 32.06, lon: 118.80 },
-    { name: '武汉', lat: 30.59, lon: 114.31 },
-    { name: '杭州', lat: 30.27, lon: 120.15 },
-    { name: '广州', lat: 23.13, lon: 113.26 },
-    { name: '深圳', lat: 22.54, lon: 114.06 },
-    { name: '成都', lat: 30.57, lon: 104.07 },
-    { name: '西安', lat: 34.34, lon: 108.94 },
-    { name: '天津', lat: 39.08, lon: 117.20 },
-    { name: '重庆', lat: 29.56, lon: 106.55 },
-    { name: '合肥', lat: 31.82, lon: 117.23 },
-    { name: '长沙', lat: 28.23, lon: 112.94 },
-    { name: '哈尔滨', lat: 45.80, lon: 126.53 },
-    { name: '沈阳', lat: 41.80, lon: 123.43 },
-    { name: '大连', lat: 38.91, lon: 121.61 },
-    { name: '青岛', lat: 36.07, lon: 120.38 },
-    { name: '厦门', lat: 24.48, lon: 118.09 },
-    { name: '昆明', lat: 25.04, lon: 102.71 },
-    { name: '郑州', lat: 34.75, lon: 113.62 }
-  ];
 
   const PRESETS = {
     comfort:   { id: 'comfort',   icon: 'sun',   name: '标准舒适', tempMin: 6,   tempMax: 30, idealTemp: 18, maxPrecipMm: 0.3,  maxPrecipProb: 40,  rainPreference: -60, maxWindScale: 4, maxHumidity: 85,  maxUvIndex: 7,  blockSevereHazards: true },
@@ -69,6 +45,8 @@
     schedule: '整学期课表',
     settings: '天气设置'
   };
+
+  const REGIONS = Array.isArray(window.CHINA_REGIONS) ? window.CHINA_REGIONS : [];
 
   // ==================== Helpers ====================
   const pad2 = (n) => (n < 10 ? '0' + n : String(n));
@@ -87,7 +65,6 @@
   function defaultSemesterDates() {
     const now = new Date();
     now.setHours(0, 0, 0, 0);
-    // Start on Monday of current week, end 16 weeks later (Sunday)
     const day = now.getDay();
     const diffToMon = day === 0 ? -6 : 1 - day;
     const start = new Date(now.getTime() + diffToMon * 86400000);
@@ -103,26 +80,30 @@
     diagExpanded: true,
     semesterExpanded: false,
     schedFilter: 'upcoming',
-    weatherMode: 'mock',
+    // Clean default: previewMode OFF, no preset region, no preset schedule, no preset weather
+    previewMode: false,
+    guideDismissed: false,
+    prefsTouched: false,
     scenarioIdx: 0,
-    cityIndex: 0,
-    cityName: CITIES[0].name,
-    lat: CITIES[0].lat,
-    lon: CITIES[0].lon,
+    // Region selection (Province -> City -> District), empty by default
+    provinceName: '',
+    cityName: '',
+    districtName: '',
+    lat: null,
+    lon: null,
     qwHost: '',
     qwKey: '',
     qwJwt: '',
-    weatherSourceLabel: '',
+    liveWeather: [],
+    liveWeatherLabel: '',
     // Semester macro config
     semesterStart: defSem.startStr,
     semesterEnd: defSem.endStr,
     semesterTotalRuns: 36,
     semesterCompletedRuns: 0,
     autoWeekCount: true,
-    // Weekday & specific date preferences
-    allowedWeekdays: [1, 2, 3, 4, 5, 6, 0], // Mon..Sun
-    excludedDates: [], // ['YYYY-MM-DD', ...]
-    // Manual self-selected slot startMs values (empty = use auto recommendation)
+    allowedWeekdays: [1, 2, 3, 4, 5, 6, 0],
+    excludedDates: [],
     manualSelectedStarts: [],
     tolerance: Object.assign({}, PRESETS.comfort),
     rules: {
@@ -134,8 +115,11 @@
       preferredPeriod: '傍晚优先',
       avoidPostMeal: true
     },
+    // User's real imported/manual schedule (empty by default!)
     events: [],
-    weather: [],
+    // Transient cached preview datasets (never overwrite user's real data)
+    previewEvents: [],
+    previewWeather: [],
     lastPlan: null,
     lastMacro: null
   };
@@ -168,19 +152,45 @@
     return c;
   }
 
+  function getSelectedLocationDisplay() {
+    if (state.previewMode) return '示例校区';
+    if (state.districtName) return state.districtName;
+    if (state.cityName) return state.cityName;
+    if (state.provinceName) return state.provinceName;
+    return '未选地区';
+  }
+
+  function getFullLocationDisplay() {
+    const parts = [state.provinceName, state.cityName, state.districtName].filter(Boolean);
+    return parts.join(' · ');
+  }
+
+  function getActiveEvents() {
+    return state.previewMode ? state.previewEvents : state.events;
+  }
+
+  function getActiveWeather() {
+    return state.previewMode ? state.previewWeather : state.liveWeather;
+  }
+
   function saveState() {
     try {
       const payload = {
         activePreset: state.activePreset,
-        weatherMode: state.weatherMode,
+        previewMode: state.previewMode,
+        guideDismissed: state.guideDismissed,
+        prefsTouched: state.prefsTouched,
         scenarioIdx: state.scenarioIdx,
-        cityIndex: state.cityIndex,
+        provinceName: state.provinceName,
         cityName: state.cityName,
+        districtName: state.districtName,
         lat: state.lat,
         lon: state.lon,
         qwHost: state.qwHost,
         qwKey: state.qwKey,
         qwJwt: state.qwJwt,
+        liveWeather: state.liveWeather,
+        liveWeatherLabel: state.liveWeatherLabel,
         semesterStart: state.semesterStart,
         semesterEnd: state.semesterEnd,
         semesterTotalRuns: state.semesterTotalRuns,
@@ -205,27 +215,103 @@
       if (saved.tolerance) state.tolerance = Object.assign({}, PRESETS.comfort, saved.tolerance);
       if (saved.rules) state.rules = Object.assign({}, state.rules, saved.rules);
       [
-        'activePreset', 'weatherMode', 'scenarioIdx', 'cityIndex', 'cityName', 'lat', 'lon',
-        'qwHost', 'qwKey', 'qwJwt', 'semesterStart', 'semesterEnd', 'semesterTotalRuns',
-        'semesterCompletedRuns', 'autoWeekCount'
+        'activePreset', 'previewMode', 'guideDismissed', 'prefsTouched', 'scenarioIdx',
+        'provinceName', 'cityName', 'districtName', 'lat', 'lon',
+        'qwHost', 'qwKey', 'qwJwt', 'liveWeatherLabel',
+        'semesterStart', 'semesterEnd', 'semesterTotalRuns', 'semesterCompletedRuns', 'autoWeekCount'
       ].forEach((k) => {
         if (saved[k] !== undefined) state[k] = saved[k];
       });
+      if (Array.isArray(saved.liveWeather)) state.liveWeather = saved.liveWeather;
       if (Array.isArray(saved.allowedWeekdays)) state.allowedWeekdays = saved.allowedWeekdays;
       if (Array.isArray(saved.excludedDates)) state.excludedDates = saved.excludedDates;
       if (Array.isArray(saved.manualSelectedStarts)) state.manualSelectedStarts = saved.manualSelectedStarts;
-      if (Array.isArray(saved.events) && saved.events.length) state.events = saved.events;
+      if (Array.isArray(saved.events)) state.events = saved.events;
     } catch (_) { /* ignore */ }
   }
 
-  // ==================== Full-Semester Schedule Generator & Parsers ====================
-  function generateSampleSemesterSchedule() {
+  // ==================== Province -> City -> District Picker ====================
+  function renderRegionPickers() {
+    const provSel = $('selProvince');
+    const cityWrap = $('cityFieldWrap');
+    const citySel = $('selCity');
+    const distWrap = $('districtFieldWrap');
+    const distSel = $('selDistrict');
+
+    provSel.innerHTML = `<option value="">请选择省 / 直辖市 / 自治区</option>` +
+      REGIONS.map((p) => `<option value="${p.name}">${p.name}</option>`).join('');
+    provSel.value = state.provinceName || '';
+
+    const prov = REGIONS.find((p) => p.name === state.provinceName);
+    if (!prov) {
+      cityWrap.classList.add('hidden');
+      distWrap.classList.add('hidden');
+      $('regionReadout').textContent = '尚未选择地区，请先在上方选择省份与区县';
+      return;
+    }
+
+    if (prov.direct) {
+      // 直辖市 / 特别行政区：直接选区
+      cityWrap.classList.add('hidden');
+      distWrap.classList.remove('hidden');
+      distSel.innerHTML = `<option value="">请选择区</option>` +
+        prov.districts.map((d) => `<option value="${d[0]}">${d[0]}</option>`).join('');
+      distSel.value = state.districtName || '';
+    } else {
+      // 省 / 自治区：先选市，再选区
+      cityWrap.classList.remove('hidden');
+      citySel.innerHTML = `<option value="">请选择市 / 州</option>` +
+        prov.cities.map((c) => `<option value="${c.name}">${c.name}</option>`).join('');
+      citySel.value = state.cityName || '';
+
+      const city = prov.cities.find((c) => c.name === state.cityName);
+      if (city && city.districts && city.districts.length) {
+        distWrap.classList.remove('hidden');
+        distSel.innerHTML = `<option value="">全市默认 (${city.name})</option>` +
+          city.districts.map((d) => `<option value="${d[0]}">${d[0]}</option>`).join('');
+        distSel.value = state.districtName || '';
+      } else {
+        distWrap.classList.add('hidden');
+      }
+    }
+
+    const full = getFullLocationDisplay();
+    $('regionReadout').textContent = full && state.lat !== null
+      ? `已选地区：${full}（坐标 ${Number(state.lat).toFixed(2)}, ${Number(state.lon).toFixed(2)}）`
+      : '请继续选择对应的市与区';
+  }
+
+  function syncCoordsFromRegion() {
+    const prov = REGIONS.find((p) => p.name === state.provinceName);
+    if (!prov) {
+      state.lat = null; state.lon = null;
+      return;
+    }
+    if (prov.direct) {
+      state.cityName = '';
+      const d = prov.districts.find((x) => x[0] === state.districtName);
+      if (d) { state.lat = d[1]; state.lon = d[2]; }
+      else { state.lat = null; state.lon = null; }
+      return;
+    }
+    const city = prov.cities.find((c) => c.name === state.cityName);
+    if (!city) {
+      state.districtName = '';
+      state.lat = null; state.lon = null;
+      return;
+    }
+    const d = (city.districts || []).find((x) => x[0] === state.districtName);
+    if (d) { state.lat = d[1]; state.lon = d[2]; }
+    else { state.lat = city.lat; state.lon = city.lon; }
+  }
+
+  // ==================== Preview Sample Data Generators ====================
+  function generatePreviewSemesterSchedule() {
     const startMs = dateStrToLocalMs(state.semesterStart);
     const endMs = dateStrToLocalMs(state.semesterEnd);
     const baseMs = isNaN(startMs) ? dateStrToLocalMs(defSem.startStr) : startMs;
     const limitMs = isNaN(endMs) || endMs < baseMs ? baseMs + (16 * 7 - 1) * 86400000 : endMs;
 
-    // Weekly recurring university classes: [weekday(1=Mon..0=Sun), sh, sm, eh, em, title, location]
     const weeklyTpl = [
       [1, 8, 0, 9, 40, '高等数学(下)', '教三-201'],
       [1, 10, 0, 11, 40, '数据结构与算法', '信息楼-305'],
@@ -255,132 +341,9 @@
       }
       cur.setDate(cur.getDate() + 1);
     }
-    events.sort((a, b) => a.startMs - b.startMs);
-    return events;
-  }
-
-  function parseIcsTextFullSemester(icsText) {
-    const semStartMs = dateStrToLocalMs(state.semesterStart) - 14 * 86400000;
-    const semEndMs = dateStrToLocalMs(state.semesterEnd) + 30 * 86400000;
-    const unfolded = String(icsText || '').replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
-    const lines = unfolded.split(/\r?\n/);
-
-    const parseDt = (v) => {
-      const m = v.trim().match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
-      if (!m) return null;
-      return m[7] === 'Z'
-        ? Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0))
-        : new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
-    };
-
-    const events = [];
-    let cur = null;
-    for (const line of lines) {
-      if (line === 'BEGIN:VEVENT') { cur = { title: '未命名课程', location: '', s: null, e: null, rrule: '' }; continue; }
-      if (line === 'END:VEVENT' && cur) {
-        if (cur.s) {
-          const e = cur.e && cur.e > cur.s ? cur.e : cur.s + 3600000;
-          const dur = e - cur.s;
-          if (cur.rrule.toUpperCase().includes('FREQ=WEEKLY')) {
-            const ivM = cur.rrule.match(/INTERVAL=(\d+)/i);
-            const interval = ivM ? Number(ivM[1]) : 1;
-            const countM = cur.rrule.match(/COUNT=(\d+)/i);
-            const maxOcc = countM ? Number(countM[1]) : 24;
-            const untilM = cur.rrule.match(/UNTIL=([0-9TZ]+)/i);
-            const limitEnd = untilM ? parseDt(untilM[1]) || semEndMs : semEndMs;
-            let t = cur.s, occ = 0;
-            while (t <= limitEnd && occ < maxOcc) {
-              events.push({ title: cur.title, location: cur.location, startMs: t, endMs: t + dur });
-              t += interval * 7 * 86400000;
-              occ++;
-            }
-          } else {
-            // Keep all single events imported from the semester .ics
-            events.push({ title: cur.title, location: cur.location, startMs: cur.s, endMs: e });
-          }
-        }
-        cur = null;
-        continue;
-      }
-      if (!cur) continue;
-      const idx = line.indexOf(':');
-      if (idx === -1) continue;
-      const k = line.slice(0, idx).toUpperCase();
-      const v = line.slice(idx + 1).trim();
-      if (k === 'SUMMARY') cur.title = v.replace(/\\,/g, ',').replace(/\\n/g, ' ');
-      else if (k === 'LOCATION') cur.location = v.replace(/\\,/g, ',');
-      else if (k.startsWith('DTSTART')) cur.s = parseDt(v);
-      else if (k.startsWith('DTEND')) cur.e = parseDt(v);
-      else if (k === 'RRULE') cur.rrule = v;
-    }
-    // Filter out extreme outliers while preserving full semester range
-    events.sort((a, b) => a.startMs - b.startMs);
-    return events.filter((ev) => ev.endMs >= Math.min(semStartMs, events[0] ? events[0].startMs : 0));
-  }
-
-  function parseCsvText(csvText) {
-    const clean = String(csvText || '').replace(/^\uFEFF/, '');
-    const lines = clean.split(/\r?\n/).filter((l) => l.trim());
-    if (lines.length < 2) return [];
-    const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
-    const idxTitle = headers.findIndex((h) => ['title', '课程名称', '标题'].includes(h));
-    const idxStart = headers.findIndex((h) => ['start', '开始时间'].includes(h));
-    const idxEnd = headers.findIndex((h) => ['end', '结束时间'].includes(h));
-    const idxLoc = headers.findIndex((h) => ['location', '地点'].includes(h));
-    const events = [];
-    for (let i = 1; i < lines.length; i++) {
-      const cols = lines[i].split(',').map((c) => c.trim());
-      if (idxStart < 0 || idxEnd < 0) continue;
-      const s = parseIsoSafe(cols[idxStart]);
-      const e = parseIsoSafe(cols[idxEnd]);
-      if (!isNaN(s) && !isNaN(e) && e > s) {
-        events.push({
-          title: idxTitle >= 0 && cols[idxTitle] ? cols[idxTitle] : '未命名课程',
-          location: idxLoc >= 0 && cols[idxLoc] ? cols[idxLoc] : '',
-          startMs: s,
-          endMs: e
-        });
-      }
-    }
     return events.sort((a, b) => a.startMs - b.startMs);
   }
 
-  function buildIcsString(items, isPlan) {
-    const fmtIcs = (ms) => {
-      const d = new Date(ms);
-      return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}T${pad2(d.getHours())}${pad2(d.getMinutes())}00`;
-    };
-    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Campus Run Web//CN'];
-    items.forEach((item, i) => {
-      lines.push('BEGIN:VEVENT');
-      lines.push(`UID:crp-${i}-${item.startMs}@campus-run`);
-      if (isPlan) {
-        lines.push(`SUMMARY:校园跑计划 #${i + 1}（评分 ${item.totalScore}）`);
-        lines.push(`LOCATION:${state.cityName} · 校园操场`);
-        lines.push(`DESCRIPTION:${item.note} | 气温 ${item.avgTemp}°C | 降水 ${item.maxPrecipMm}mm/h | ${item.maxWindScale}级风`);
-      } else {
-        lines.push(`SUMMARY:${item.title}`);
-        if (item.location) lines.push(`LOCATION:${item.location}`);
-      }
-      lines.push(`DTSTART:${fmtIcs(item.startMs)}`);
-      lines.push(`DTEND:${fmtIcs(item.endMs)}`);
-      lines.push('END:VEVENT');
-    });
-    lines.push('END:VCALENDAR');
-    return lines.join('\r\n');
-  }
-
-  function downloadFile(content, filename, mime) {
-    const blob = new Blob([content], { type: mime });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-  }
-
-  // ==================== QWeather Live API & Mock Generator ====================
   function generateMockWeather(idx) {
     const base = new Date();
     base.setHours(0, 0, 0, 0);
@@ -439,6 +402,133 @@
     return list;
   }
 
+  function ensurePreviewData() {
+    if (!state.previewEvents.length) state.previewEvents = generatePreviewSemesterSchedule();
+    state.previewWeather = generateMockWeather(state.scenarioIdx);
+  }
+
+  // ==================== Schedule Parsers & ICS Export ====================
+  function parseIcsTextFullSemester(icsText) {
+    const semStartMs = dateStrToLocalMs(state.semesterStart) - 14 * 86400000;
+    const semEndMs = dateStrToLocalMs(state.semesterEnd) + 30 * 86400000;
+    const unfolded = String(icsText || '').replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
+    const lines = unfolded.split(/\r?\n/);
+
+    const parseDt = (v) => {
+      const m = v.trim().match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
+      if (!m) return null;
+      return m[7] === 'Z'
+        ? Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0))
+        : new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
+    };
+
+    const events = [];
+    let cur = null;
+    for (const line of lines) {
+      if (line === 'BEGIN:VEVENT') { cur = { title: '未命名课程', location: '', s: null, e: null, rrule: '' }; continue; }
+      if (line === 'END:VEVENT' && cur) {
+        if (cur.s) {
+          const e = cur.e && cur.e > cur.s ? cur.e : cur.s + 3600000;
+          const dur = e - cur.s;
+          if (cur.rrule.toUpperCase().includes('FREQ=WEEKLY')) {
+            const ivM = cur.rrule.match(/INTERVAL=(\d+)/i);
+            const interval = ivM ? Number(ivM[1]) : 1;
+            const countM = cur.rrule.match(/COUNT=(\d+)/i);
+            const maxOcc = countM ? Number(countM[1]) : 24;
+            const untilM = cur.rrule.match(/UNTIL=([0-9TZ]+)/i);
+            const limitEnd = untilM ? parseDt(untilM[1]) || semEndMs : semEndMs;
+            let t = cur.s, occ = 0;
+            while (t <= limitEnd && occ < maxOcc) {
+              events.push({ title: cur.title, location: cur.location, startMs: t, endMs: t + dur });
+              t += interval * 7 * 86400000;
+              occ++;
+            }
+          } else {
+            events.push({ title: cur.title, location: cur.location, startMs: cur.s, endMs: e });
+          }
+        }
+        cur = null;
+        continue;
+      }
+      if (!cur) continue;
+      const idx = line.indexOf(':');
+      if (idx === -1) continue;
+      const k = line.slice(0, idx).toUpperCase();
+      const v = line.slice(idx + 1).trim();
+      if (k === 'SUMMARY') cur.title = v.replace(/\\,/g, ',').replace(/\\n/g, ' ');
+      else if (k === 'LOCATION') cur.location = v.replace(/\\,/g, ',');
+      else if (k.startsWith('DTSTART')) cur.s = parseDt(v);
+      else if (k.startsWith('DTEND')) cur.e = parseDt(v);
+      else if (k === 'RRULE') cur.rrule = v;
+    }
+    events.sort((a, b) => a.startMs - b.startMs);
+    return events.filter((ev) => ev.endMs >= Math.min(semStartMs, events[0] ? events[0].startMs : 0));
+  }
+
+  function parseCsvText(csvText) {
+    const clean = String(csvText || '').replace(/^\uFEFF/, '');
+    const lines = clean.split(/\r?\n/).filter((l) => l.trim());
+    if (lines.length < 2) return [];
+    const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
+    const idxTitle = headers.findIndex((h) => ['title', '课程名称', '标题'].includes(h));
+    const idxStart = headers.findIndex((h) => ['start', '开始时间'].includes(h));
+    const idxEnd = headers.findIndex((h) => ['end', '结束时间'].includes(h));
+    const idxLoc = headers.findIndex((h) => ['location', '地点'].includes(h));
+    const events = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(',').map((c) => c.trim());
+      if (idxStart < 0 || idxEnd < 0) continue;
+      const s = parseIsoSafe(cols[idxStart]);
+      const e = parseIsoSafe(cols[idxEnd]);
+      if (!isNaN(s) && !isNaN(e) && e > s) {
+        events.push({
+          title: idxTitle >= 0 && cols[idxTitle] ? cols[idxTitle] : '未命名课程',
+          location: idxLoc >= 0 && cols[idxLoc] ? cols[idxLoc] : '',
+          startMs: s,
+          endMs: e
+        });
+      }
+    }
+    return events.sort((a, b) => a.startMs - b.startMs);
+  }
+
+  function buildIcsString(items, isPlan) {
+    const fmtIcs = (ms) => {
+      const d = new Date(ms);
+      return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}T${pad2(d.getHours())}${pad2(d.getMinutes())}00`;
+    };
+    const locDisplay = getSelectedLocationDisplay();
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Campus Run Web//CN'];
+    items.forEach((item, i) => {
+      lines.push('BEGIN:VEVENT');
+      lines.push(`UID:crp-${i}-${item.startMs}@campus-run`);
+      if (isPlan) {
+        lines.push(`SUMMARY:校园跑计划 #${i + 1}（评分 ${item.totalScore}）`);
+        lines.push(`LOCATION:${locDisplay} · 校园操场`);
+        lines.push(`DESCRIPTION:${item.note} | 气温 ${item.avgTemp}°C | 降水 ${item.maxPrecipMm}mm/h | ${item.maxWindScale}级风`);
+      } else {
+        lines.push(`SUMMARY:${item.title}`);
+        if (item.location) lines.push(`LOCATION:${item.location}`);
+      }
+      lines.push(`DTSTART:${fmtIcs(item.startMs)}`);
+      lines.push(`DTEND:${fmtIcs(item.endMs)}`);
+      lines.push('END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    return lines.join('\r\n');
+  }
+
+  function downloadFile(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  // ==================== QWeather Live API ====================
   function parseV1Hourly(data) {
     return ((data && data.hours) || []).map((item) => {
       const temp = Number((item.temperature && item.temperature.value) ?? 18);
@@ -503,15 +593,21 @@
     else if (state.qwKey.trim()) headers['X-QW-Api-Key'] = state.qwKey.trim();
     else throw new Error('请先填写和风 API Key 或 JWT Token');
 
-    const customCity = $('customCityInput').value.trim();
-    if (customCity) {
-      const geoUrl = `${host}/geo/v2/city/lookup?location=${encodeURIComponent(customCity)}&lang=zh&number=1`;
+    const customKw = $('customDistrictInput').value.trim();
+    if (customKw) {
+      const geoUrl = `${host}/geo/v2/city/lookup?location=${encodeURIComponent(customKw)}&lang=zh&number=1`;
       const geoData = await qwFetchJson(geoUrl, headers);
       const loc = geoData.location && geoData.location[0];
-      if (!loc) throw new Error(`未找到城市或区县「${customCity}」`);
-      state.cityName = `${loc.adm1 || ''} ${loc.name}`.trim();
+      if (!loc) throw new Error(`未找到地区「${customKw}」`);
+      state.provinceName = loc.adm1 || state.provinceName;
+      state.cityName = loc.adm2 && loc.adm2 !== loc.adm1 ? loc.adm2 : '';
+      state.districtName = loc.name || customKw;
       state.lat = Number(Number(loc.lat).toFixed(2));
       state.lon = Number(Number(loc.lon).toFixed(2));
+    }
+
+    if (state.lat === null || state.lon === null) {
+      throw new Error('请先在上方选择你的省/市/区（或手动输入区县名）');
     }
 
     const latR = Number(state.lat).toFixed(2);
@@ -547,7 +643,7 @@
     return { weather, label };
   }
 
-  // ==================== Tier 1: Full-Semester Macro Planner ====================
+  // ==================== Tier 1: Semester Macro Planner ====================
   function isDayAllowed(dateMs) {
     const d = new Date(dateMs);
     if (!state.allowedWeekdays.includes(d.getDay())) return false;
@@ -561,20 +657,18 @@
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const todayMs = today.getTime();
+    const events = getActiveEvents();
 
     if (isNaN(semStartMs) || isNaN(semEndMs) || semEndMs < semStartMs) {
       return { weeks: [], remainingRuns: 0, currentWeekSuggestedCount: state.rules.targetRuns };
     }
 
-    // Pre-aggregate daily busy minutes across the entire semester for fast lookup
     const busyMinsByDay = {};
-    for (const ev of state.events) {
+    for (const ev of events) {
       const dk = dayKey(ev.startMs);
-      const mins = Math.max(0, (ev.endMs - ev.startMs) / 60000);
-      busyMinsByDay[dk] = (busyMinsByDay[dk] || 0) + mins;
+      busyMinsByDay[dk] = (busyMinsByDay[dk] || 0) + Math.max(0, (ev.endMs - ev.startMs) / 60000);
     }
 
-    // Build calendar weeks starting from semStartMs
     const weeks = [];
     let wStart = semStartMs;
     let weekNo = 1;
@@ -585,20 +679,10 @@
       const availDays = [];
       for (let d = Math.max(wStart, isPast ? wStart : todayMs); d <= wEnd; d += 86400000) {
         if (isDayAllowed(d)) {
-          const dk = dayKey(d);
-          availDays.push({ ms: d, busyMins: busyMinsByDay[dk] || 0 });
+          availDays.push({ ms: d, busyMins: busyMinsByDay[dayKey(d)] || 0 });
         }
       }
-      weeks.push({
-        weekNo,
-        startMs: wStart,
-        endMs: wEnd,
-        isPast,
-        isCurrent,
-        availDays,
-        plannedCount: 0,
-        suggestedDates: []
-      });
+      weeks.push({ weekNo, startMs: wStart, endMs: wEnd, isPast, isCurrent, availDays, plannedCount: 0, suggestedDates: [] });
       wStart += 7 * 86400000;
       weekNo++;
     }
@@ -606,7 +690,6 @@
     const remainingRuns = Math.max(0, Number(state.semesterTotalRuns) - Number(state.semesterCompletedRuns));
     const activeWeeks = weeks.filter((w) => !w.isPast && w.availDays.length > 0);
 
-    // Distribute remainingRuns evenly across active weeks, respecting each week's available day capacity
     let toAssign = remainingRuns;
     let guard = 0;
     while (toAssign > 0 && activeWeeks.length > 0 && guard < 200) {
@@ -623,18 +706,15 @@
       guard++;
     }
 
-    // Pick rough suggested dates inside each week: prefer light-class days and spread non-adjacent days
     for (const wk of activeWeeks) {
       if (wk.plannedCount <= 0) continue;
       const sortedByFree = wk.availDays.slice().sort((a, b) => a.busyMins - b.busyMins || a.ms - b.ms);
       const picked = [];
-      // Pass 1: try to pick non-consecutive days with lightest classes
       for (const cand of sortedByFree) {
         if (picked.length >= wk.plannedCount) break;
         if (picked.some((p) => Math.abs(cand.ms - p.ms) < 2 * 86400000)) continue;
         picked.push(cand);
       }
-      // Pass 2: fill remaining if needed
       for (const cand of sortedByFree) {
         if (picked.length >= wk.plannedCount) break;
         if (picked.some((p) => p.ms === cand.ms)) continue;
@@ -645,24 +725,24 @@
     }
 
     const curWeek = activeWeeks.find((w) => w.isCurrent) || activeWeeks[0];
-    const currentWeekSuggestedCount = curWeek ? curWeek.plannedCount : 0;
-
-    return { weeks, remainingRuns, currentWeekSuggestedCount };
+    return { weeks, remainingRuns, currentWeekSuggestedCount: curWeek ? curWeek.plannedCount : 0 };
   }
 
-  // ==================== Tier 2: Weekly Weather Micro-Planner + Self-Pick ====================
+  // ==================== Tier 2: Weekly Weather Micro-Planner ====================
   function isSevere(w) {
     return SEVERE_CODES.has(String(w.conditionCode)) || SEVERE_KEYWORDS.some((kw) => String(w.conditionText || '').includes(kw));
   }
 
   function planRuns(macroPlan) {
-    const { events, weather, tolerance, rules } = state;
+    const events = getActiveEvents();
+    const weather = getActiveWeather();
+    const { tolerance, rules } = state;
     const effectiveTarget = state.autoWeekCount
       ? Math.max(1, macroPlan.currentWeekSuggestedCount || 0)
       : Number(rules.targetRuns || 3);
 
     if (!weather.length) {
-      return { selected: [], autoSelected: [], candidates: [], eligibleCount: 0, blockedCount: 0, effectiveTarget, rushAlert: '' };
+      return { selected: [], autoSelected: [], isManualMode: false, candidates: [], eligibleCount: 0, blockedCount: 0, effectiveTarget, rushAlert: '' };
     }
 
     const forecastStart = weather[0].timeMs;
@@ -671,7 +751,6 @@
     const durMs = rules.durationMinutes * 60000;
     const stepMs = 30 * 60000;
 
-    // Only consider events overlapping the 72h forecast window
     const relevantEvents = events.filter((ev) => ev.endMs >= forecastStart - bufMs && ev.startMs <= forecastEnd + bufMs);
     const sortedBusy = relevantEvents
       .filter((ev) => ev.endMs > ev.startMs)
@@ -696,7 +775,6 @@
         curDay.setDate(curDay.getDate() + 1);
         continue;
       }
-
       const openDt = new Date(curDay); openDt.setHours(rules.validStartHour, 0, 0, 0);
       const closeDt = new Date(curDay); closeDt.setHours(rules.validEndHour, 0, 0, 0);
       const dayOpen = Math.max(openDt.getTime(), forecastStart);
@@ -824,10 +902,8 @@
     }
     autoSelected.sort((a, b) => a.startMs - b.startMs);
 
-    // Prune manual selections that no longer exist in current candidates
     const candMap = new Map(candidates.map((c) => [c.startMs, c]));
     state.manualSelectedStarts = state.manualSelectedStarts.filter((ms) => candMap.has(ms));
-
     const isManualMode = state.manualSelectedStarts.length > 0;
     const selected = isManualMode
       ? state.manualSelectedStarts.map((ms) => candMap.get(ms)).sort((a, b) => a.startMs - b.startMs)
@@ -836,10 +912,10 @@
     let rushAlert = '';
     if (!candidates.length) {
       rushAlert = skippedByDatePref > 0
-        ? '未来 72 小时内的日期被你的「周末/特定排除日」或课表占满，可在「规则偏好」中放宽日期限制。'
+        ? '未来 72 小时内的日期被你的「周末/特定排除日」或课表占满，可在「规则偏好」中调整日期限制。'
         : '当前课表在预报期内没有满足单次耗时的连续空闲时间，可在「规则偏好」调小耗时或缓冲。';
     } else if (!eligible.length) {
-      rushAlert = '当前所有空闲窗口均被你的天气滑块拦截。可在底部「规则偏好」切换「期末死线」或调高降水量上限解锁窗口。';
+      rushAlert = '当前所有空闲窗口均被天气滑块拦截。可在「规则偏好」切换「期末死线」或调高降水量上限解锁窗口。';
     } else {
       const days = Array.from(new Set(candidates.map((c) => dayKey(c.startMs)))).sort();
       const d0 = days[0];
@@ -852,16 +928,7 @@
       }
     }
 
-    return {
-      selected,
-      autoSelected,
-      isManualMode,
-      candidates,
-      eligibleCount: eligible.length,
-      blockedCount: candidates.length - eligible.length,
-      effectiveTarget,
-      rushAlert
-    };
+    return { selected, autoSelected, isManualMode, candidates, eligibleCount: eligible.length, blockedCount: candidates.length - eligible.length, effectiveTarget, rushAlert };
   }
 
   // ==================== Rendering ====================
@@ -881,9 +948,25 @@
     return '爱雨中跑';
   }
 
+  function switchTab(target) {
+    state.activeTab = target;
+    $('topbarTitle').textContent = TAB_TITLES[target] || '跑步安排';
+    ['plan', 'prefs', 'schedule', 'settings'].forEach((t) => {
+      $(`tab-${t}`).classList.toggle('hidden', t !== target);
+    });
+    document.querySelectorAll('.nav-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === target);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   function renderChart(plan) {
-    const weather = state.weather;
-    if (!weather.length) return;
+    const weather = getActiveWeather();
+    if (!weather.length) {
+      $('chartWrap').innerHTML = `<div style="text-align:center;padding:24px 10px;color:var(--muted);font-size:12.5px;">暂未获取逐小时天气数据。请在「天气设置」选择所在省/区并拉取和风天气，或在底部开启「预览模式」体验。</div>`;
+      return;
+    }
+
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     const tempStroke = isDark ? '#e5e5e5' : '#191919';
     const recLabelColor = isDark ? '#fb923c' : '#c2410c';
@@ -900,14 +983,13 @@
     const maxP = Math.max.apply(null, [6, state.tolerance.maxPrecipMm].concat(weather.map((w) => w.precipMm)));
     const yPrecip = (p) => padT + plotH - (p / maxP) * plotH;
 
-    // Distinct WARM ORANGE bands for recommended/selected running slots
+    // Distinct Orange highlight bands ONLY on the weather chart
     const recRects = plan.selected.map((s, i) => {
       const x1 = xOf(s.startMs), x2 = Math.max(x1 + 11, xOf(s.endMs));
       return `<rect x="${x1.toFixed(1)}" y="${padT}" width="${(x2 - x1).toFixed(1)}" height="${plotH}" fill="#f97316" opacity="0.22" stroke="#f97316" stroke-width="1"/>`
         + `<text x="${(x1 + 3).toFixed(1)}" y="${padT + 12}" fill="${recLabelColor}" font-size="11" font-weight="700">#${i + 1}</text>`;
     }).join('');
 
-    // Tiffany Blue precipitation bars
     const barW = Math.max(3, plotW / weather.length - 1.8);
     const rainBars = weather.map((w) => {
       if (w.precipMm <= 0) return '';
@@ -943,7 +1025,39 @@
   }
 
   function renderAll() {
-    // Sync Tab 2 Preference Controls
+    if (state.previewMode) ensurePreviewData();
+
+    const activeEvents = getActiveEvents();
+    const activeWeather = getActiveWeather();
+
+    // Preview banners & controls
+    $('previewBanner').classList.toggle('hidden', !state.previewMode);
+    $('quickScenarioWrap').classList.toggle('hidden', !state.previewMode);
+    $('chkPreviewMode').checked = state.previewMode;
+    $('previewScenarioBox').classList.toggle('hidden', !state.previewMode);
+    $('quickScenario').value = String(state.scenarioIdx);
+    $('selScenarioSettings').value = String(state.scenarioIdx);
+
+    // Region cascading selects
+    renderRegionPickers();
+
+    // Onboarding 3-Step Guide (shown in normal mode unless dismissed or both weather & schedule are ready)
+    const step1Done = state.liveWeather.length > 0;
+    const step2Done = state.events.length > 0;
+    const step3Done = state.prefsTouched;
+    const showGuide = !state.previewMode && !state.guideDismissed && !(step1Done && step2Done);
+    $('onboardingSection').classList.toggle('hidden', !showGuide);
+
+    const setStepNum = (id, num, done) => {
+      const el = $(id);
+      el.classList.toggle('done', done);
+      el.innerHTML = done ? SVG.check : String(num);
+    };
+    setStepNum('guideNum1', 1, step1Done);
+    setStepNum('guideNum2', 2, step2Done);
+    setStepNum('guideNum3', 3, step3Done);
+
+    // Sync Tab 2 Controls
     const t = state.tolerance;
     $('semStartInput').value = state.semesterStart;
     $('semEndInput').value = state.semesterEnd;
@@ -984,7 +1098,7 @@
     $('selPeriod').value = state.rules.preferredPeriod;
     $('chkMeal').checked = state.rules.avoidPostMeal;
 
-    // Weekday toggle buttons
+    // Weekdays
     const weekendEnabled = state.allowedWeekdays.includes(6) || state.allowedWeekdays.includes(0);
     $('toggleWeekendQuickBtn').textContent = weekendEnabled ? '关闭周末' : '恢复全周';
     $('weekdayGrid').innerHTML = WEEKDAY_ORDER.map((wd) => {
@@ -994,23 +1108,17 @@
     document.querySelectorAll('.day-pill').forEach((btn) => {
       btn.onclick = () => {
         const wd = Number(btn.dataset.wd);
-        if (state.allowedWeekdays.includes(wd)) {
-          state.allowedWeekdays = state.allowedWeekdays.filter((x) => x !== wd);
-        } else {
-          state.allowedWeekdays.push(wd);
-        }
+        if (state.allowedWeekdays.includes(wd)) state.allowedWeekdays = state.allowedWeekdays.filter((x) => x !== wd);
+        else state.allowedWeekdays.push(wd);
+        state.prefsTouched = true;
         saveState();
         renderAll();
       };
     });
 
-    // Excluded specific date tags
     $('excludedDatesTags').innerHTML = state.excludedDates.length
       ? state.excludedDates.map((ds) => `
-          <span class="tag-item">
-            <span>${ds} 不跑</span>
-            <button class="tag-remove" data-rm-date="${ds}" aria-label="移除">×</button>
-          </span>
+          <span class="tag-item"><span>${ds} 不跑</span><button class="tag-remove" data-rm-date="${ds}" aria-label="移除">×</button></span>
         `).join('')
       : `<span style="font-size:12px;color:var(--muted);">暂未设置特定排除日期</span>`;
     document.querySelectorAll('.tag-remove').forEach((btn) => {
@@ -1021,7 +1129,7 @@
       };
     });
 
-    // Compute Tier 1 (Semester Macro) + Tier 2 (Weekly Weather Micro)
+    // Compute Two-Tier Plan
     const macro = computeSemesterMacroPlan();
     const plan = planRuns(macro);
     state.lastMacro = macro;
@@ -1031,20 +1139,24 @@
       ? `当前已按学期剩余 ${macro.remainingRuns} 次自动分配：本周建议 ${plan.effectiveTarget} 次`
       : '当前为手动模式，下方滑块决定本周计划次数';
 
-    // Topbar & KPI Strip
-    $('topbarCity').textContent = state.cityName;
-    $('weatherStatus').textContent = `当前数据源：${state.weatherSourceLabel}（${state.weather.length} 小时逐小时预报）`;
-    $('coordReadout').textContent = `坐标 ${Number(state.lat).toFixed(2)}, ${Number(state.lon).toFixed(2)}`;
+    // Topbar & Status
+    $('topbarCity').textContent = getSelectedLocationDisplay();
+    $('weatherStatus').textContent = state.previewMode
+      ? `当前为「预览模式」：${SCENARIOS[state.scenarioIdx]}（72 小时模拟天气）`
+      : (state.liveWeather.length
+          ? `已接入：${state.liveWeatherLabel}（${getFullLocationDisplay()}，${state.liveWeather.length} 小时预报）`
+          : '尚未拉取和风天气。选好省/区并填完凭据后点击上方按钮获取。');
+
     $('kpiSemester').textContent = `${state.semesterCompletedRuns} / ${state.semesterTotalRuns}`;
     $('kpiWeekTarget').textContent = `${plan.effectiveTarget} 次`;
-    $('kpiEligible').textContent = `${plan.eligibleCount} / ${plan.candidates.length}`;
+    $('kpiEligible').textContent = activeWeather.length ? `${plan.eligibleCount} / ${plan.candidates.length}` : '--';
 
-    // Semester Progress Card & Expandable Week Plan
+    // Semester Progress Card
     const pct = Math.min(100, Math.round((state.semesterCompletedRuns / Math.max(1, state.semesterTotalRuns)) * 100));
     $('semesterSummaryText').textContent = `本学期共 ${state.semesterTotalRuns} 次 · 已完成 ${state.semesterCompletedRuns} 次（剩余 ${macro.remainingRuns} 次）`;
     $('semesterProgressFill').style.width = `${pct}%`;
-    const activeCount = macro.weeks.filter((w) => !w.isPast).length;
-    $('semesterTitle').textContent = `本学期大致排期总览（剩余 ${activeCount} 周）`;
+    const activeWeeksCount = macro.weeks.filter((w) => !w.isPast).length;
+    $('semesterTitle').textContent = `本学期大致排期总览（剩余 ${activeWeeksCount} 周）`;
     $('semesterWeeksList').innerHTML = macro.weeks.filter((w) => !w.isPast).map((wk) => `
       <div class="week-row ${wk.isCurrent ? 'is-current' : ''}">
         <div>
@@ -1068,6 +1180,7 @@
         const p = PRESETS[btn.dataset.preset];
         state.activePreset = p.id;
         state.tolerance = Object.assign({}, p);
+        state.prefsTouched = true;
         saveState();
         renderAll();
       };
@@ -1083,10 +1196,10 @@
       alertEl.classList.add('hidden');
     }
 
-    // Weather Chart (Orange Recommended Bands!)
+    // Weather Chart
     renderChart(plan);
 
-    // Weekly Recommended / Self-Selected List
+    // Recommendations List (Tiffany Blue Theme!)
     $('resetAutoPickBtn').classList.toggle('hidden', !plan.isManualMode);
     $('recTitle').textContent = plan.isManualMode
       ? `我的自选跑步安排（已选 ${plan.selected.length} 次）`
@@ -1094,8 +1207,10 @@
 
     const selectedStartSet = new Set(plan.selected.map((s) => s.startMs));
 
-    if (!plan.selected.length) {
-      $('recCards').innerHTML = `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:13px;">暂无符合当前条件的窗口，可到底部「规则偏好」调宽天气滑块或放开日期限制。</div>`;
+    if (!activeWeather.length) {
+      $('recCards').innerHTML = `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:12.5px;">获取天气后将自动为你筛选本周最佳校园跑时段。</div>`;
+    } else if (!plan.selected.length) {
+      $('recCards').innerHTML = `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:12.5px;">暂无符合当前滑块阈值的窗口，可前往「规则偏好」调宽天气滑块或放开日期限制。</div>`;
     } else {
       $('recCards').innerHTML = plan.selected.map((s, idx) => `
         <article class="rec-item">
@@ -1141,7 +1256,6 @@
         renderAll();
       };
     });
-
     document.querySelectorAll('.slot-rm-btn').forEach((btn) => {
       btn.onclick = () => {
         const ms = Number(btn.dataset.removeSlot);
@@ -1155,57 +1269,61 @@
       };
     });
 
-    // Diagnostics List (with One-Tap Self-Select!)
-    $('diagTitle').textContent = `全部空闲窗口诊断（共 ${plan.candidates.length} 个 · 可自选）`;
-    $('diagList').innerHTML = plan.candidates.length
-      ? plan.candidates.map((c) => {
-          const isPicked = selectedStartSet.has(c.startMs);
-          return `
-            <div class="list-row">
-              <div>
-                <div class="row-title">${c.dateBadge} ${c.timeRange}</div>
-                <div class="row-sub">${c.summaryCondition} · ${c.avgTemp}°C · 降水 ${c.maxPrecipMm}mm/h · ${c.maxWindScale}级</div>
-              </div>
-              <div class="diag-right">
-                ${c.isEligible
-                  ? `<span class="status-ok">${c.totalScore} 分</span>
-                     <button data-pick="${c.startMs}" class="btn btn-xs ${isPicked ? 'btn-orange' : 'btn-secondary'} diag-pick-btn">${isPicked ? '已选' : '选入'}</button>`
-                  : `<div class="status-block">${c.note}</div>`}
-              </div>
-            </div>
-          `;
-        }).join('')
-      : `<div class="panel-pad" style="font-size:12.5px;color:var(--muted);">当前预报期内没有可用的空闲窗口。</div>`;
+    // Diagnostics List (Tiffany Blue picked button!)
+    $('diagTitle').textContent = activeWeather.length
+      ? `全部空闲窗口诊断（共 ${plan.candidates.length} 个 · 可自选）`
+      : '全部空闲窗口诊断';
+    $('diagList').innerHTML = !activeWeather.length
+      ? `<div class="panel-pad" style="font-size:12.5px;color:var(--muted);">获取天气并导入课表后，这里会展示每个空闲窗口的评分与拦截原因。</div>`
+      : (plan.candidates.length
+          ? plan.candidates.map((c) => {
+              const isPicked = selectedStartSet.has(c.startMs);
+              return `
+                <div class="list-row">
+                  <div>
+                    <div class="row-title">${c.dateBadge} ${c.timeRange}</div>
+                    <div class="row-sub">${c.summaryCondition} · ${c.avgTemp}°C · 降水 ${c.maxPrecipMm}mm/h · ${c.maxWindScale}级</div>
+                  </div>
+                  <div class="diag-right">
+                    ${c.isEligible
+                      ? `<span class="status-ok">${c.totalScore} 分</span>
+                         <button data-pick="${c.startMs}" class="btn btn-xs ${isPicked ? 'btn-picked' : 'btn-secondary'} diag-pick-btn">${isPicked ? '已选' : '选入'}</button>`
+                      : `<div class="status-block">${c.note}</div>`}
+                  </div>
+                </div>
+              `;
+            }).join('')
+          : `<div class="panel-pad" style="font-size:12.5px;color:var(--muted);">当前预报期内没有可用的空闲窗口。</div>`);
 
     document.querySelectorAll('.diag-pick-btn').forEach((btn) => {
       btn.onclick = () => {
         const ms = Number(btn.dataset.pick);
         if (!state.manualSelectedStarts.length) {
-          // Initialize from current auto picks, then toggle clicked slot
           const baseSet = new Set(plan.autoSelected.map((s) => s.startMs));
           if (baseSet.has(ms)) baseSet.delete(ms);
           else baseSet.add(ms);
           state.manualSelectedStarts = Array.from(baseSet);
         } else {
-          if (state.manualSelectedStarts.includes(ms)) {
-            state.manualSelectedStarts = state.manualSelectedStarts.filter((x) => x !== ms);
-          } else {
-            state.manualSelectedStarts.push(ms);
-          }
+          if (state.manualSelectedStarts.includes(ms)) state.manualSelectedStarts = state.manualSelectedStarts.filter((x) => x !== ms);
+          else state.manualSelectedStarts.push(ms);
         }
         saveState();
         renderAll();
       };
     });
 
-    // Tab 3: Schedule List (Upcoming 7 days or Full Semester)
+    // Tab 3: Schedule List
     const nowMs = Date.now() - 3600000;
     const sevenDaysLater = nowMs + 7 * 86400000;
     const displayedEvents = state.schedFilter === 'upcoming'
-      ? state.events.filter((ev) => ev.endMs >= nowMs && ev.startMs <= sevenDaysLater)
-      : state.events.slice(0, 80);
+      ? activeEvents.filter((ev) => ev.endMs >= nowMs && ev.startMs <= sevenDaysLater)
+      : activeEvents.slice(0, 80);
 
-    $('schedCountTitle').textContent = `整学期共 ${state.events.length} 节（当前显示 ${displayedEvents.length} 节）`;
+    $('schedCountTitle').textContent = state.previewMode
+      ? `预览示例课表（共 ${activeEvents.length} 节 · 显示 ${displayedEvents.length} 节）`
+      : `整学期共 ${activeEvents.length} 节（当前显示 ${displayedEvents.length} 节）`;
+    $('clearEventsBtn').classList.toggle('hidden', state.previewMode);
+
     $('scheduleList').innerHTML = displayedEvents.length
       ? displayedEvents.map((ev) => {
           const origIdx = state.events.indexOf(ev);
@@ -1215,11 +1333,11 @@
                 <div class="row-title">${ev.title}</div>
                 <div class="row-sub">${fmtDate(ev.startMs)} ${fmtRange(ev.startMs, ev.endMs)} · ${ev.location || '-'}</div>
               </div>
-              <button data-del="${origIdx}" class="del-btn del-ev" aria-label="删除">${SVG.trash}</button>
+              ${!state.previewMode && origIdx >= 0 ? `<button data-del="${origIdx}" class="del-btn del-ev" aria-label="删除">${SVG.trash}</button>` : ''}
             </div>
           `;
         }).join('')
-      : `<div class="panel-pad" style="color:var(--muted);font-size:13px;">该时间范围内没有课程日程。</div>`;
+      : `<div class="panel-pad" style="color:var(--muted);font-size:12.5px;">尚未导入课表。可点击上方导入 .ics / .csv 或手动添加课程。</div>`;
 
     document.querySelectorAll('.del-ev').forEach((btn) => {
       btn.onclick = () => {
@@ -1228,21 +1346,10 @@
         renderAll();
       };
     });
-
-    const isMock = state.weatherMode === 'mock';
-    $('modeMockBtn').className = `btn ${isMock ? 'btn-primary' : 'btn-secondary'}`;
-    $('modeLiveBtn').className = `btn ${!isMock ? 'btn-primary' : 'btn-secondary'}`;
-    $('mockConfigCard').classList.toggle('hidden', !isMock);
-    $('liveConfigCard').classList.toggle('hidden', isMock);
-    $('quickScenarioWrap').classList.toggle('hidden', !isMock);
   }
 
   // ==================== Event Wiring ====================
   function initUI() {
-    $('selCity').innerHTML = CITIES.map((c, idx) => `<option value="${idx}">${c.name} (${c.lat}, ${c.lon})</option>`).join('');
-    $('selCity').value = String(state.cityIndex);
-    $('quickScenario').value = String(state.scenarioIdx);
-    $('selScenarioSettings').value = String(state.scenarioIdx);
     $('schedFilterSelect').value = state.schedFilter;
     $('qwHost').value = state.qwHost;
     $('qwKey').value = state.qwKey;
@@ -1265,22 +1372,91 @@
       renderAll();
     };
 
-    // Semester controls
-    $('semStartInput').onchange = (e) => { state.semesterStart = e.target.value; saveState(); renderAll(); };
-    $('semEndInput').onchange = (e) => { state.semesterEnd = e.target.value; saveState(); renderAll(); };
-    $('semTotalRunsInput').oninput = (e) => { state.semesterTotalRuns = Math.max(1, Number(e.target.value) || 1); saveState(); renderAll(); };
+    // Quick navigation links
+    $('topbarLocationBtn').onclick = () => switchTab('settings');
+    document.querySelectorAll('.goto-tab-btn').forEach((btn) => {
+      btn.onclick = () => switchTab(btn.dataset.goto);
+    });
+    $('jumpPreviewHintBtn').onclick = () => {
+      switchTab('settings');
+      setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 80);
+    };
+    $('dismissGuideBtn').onclick = () => {
+      state.guideDismissed = true;
+      saveState();
+      renderAll();
+    };
+    $('showGuideAgainBtn').onclick = () => {
+      state.guideDismissed = false;
+      state.previewMode = false;
+      saveState();
+      renderAll();
+      switchTab('plan');
+    };
+
+    // Preview Mode Toggle (at bottom of 天气设置)
+    const setPreviewMode = (on) => {
+      state.previewMode = Boolean(on);
+      state.manualSelectedStarts = [];
+      if (state.previewMode) ensurePreviewData();
+      saveState();
+      renderAll();
+    };
+    $('chkPreviewMode').onchange = (e) => setPreviewMode(e.target.checked);
+    $('exitPreviewQuickBtn').onclick = () => setPreviewMode(false);
+
+    const switchScenario = (idx) => {
+      state.scenarioIdx = Number(idx);
+      state.previewWeather = generateMockWeather(state.scenarioIdx);
+      state.manualSelectedStarts = [];
+      saveState();
+      renderAll();
+    };
+    $('quickScenario').onchange = (e) => switchScenario(e.target.value);
+    $('selScenarioSettings').onchange = (e) => switchScenario(e.target.value);
+
+    // All-China Province -> City -> District Cascading Handlers
+    $('selProvince').onchange = (e) => {
+      state.provinceName = e.target.value;
+      state.cityName = '';
+      state.districtName = '';
+      $('customDistrictInput').value = '';
+      syncCoordsFromRegion();
+      saveState();
+      renderAll();
+    };
+    $('selCity').onchange = (e) => {
+      state.cityName = e.target.value;
+      state.districtName = '';
+      $('customDistrictInput').value = '';
+      syncCoordsFromRegion();
+      saveState();
+      renderAll();
+    };
+    $('selDistrict').onchange = (e) => {
+      state.districtName = e.target.value;
+      $('customDistrictInput').value = '';
+      syncCoordsFromRegion();
+      saveState();
+      renderAll();
+    };
+
+    // Semester & Prefs Controls
+    $('semStartInput').onchange = (e) => { state.semesterStart = e.target.value; state.prefsTouched = true; saveState(); renderAll(); };
+    $('semEndInput').onchange = (e) => { state.semesterEnd = e.target.value; state.prefsTouched = true; saveState(); renderAll(); };
+    $('semTotalRunsInput').oninput = (e) => { state.semesterTotalRuns = Math.max(1, Number(e.target.value) || 1); state.prefsTouched = true; saveState(); renderAll(); };
     $('semCompletedInput').oninput = (e) => { state.semesterCompletedRuns = Math.max(0, Number(e.target.value) || 0); saveState(); renderAll(); };
-    $('chkAutoWeekCount').onchange = (e) => { state.autoWeekCount = e.target.checked; saveState(); renderAll(); };
+    $('chkAutoWeekCount').onchange = (e) => { state.autoWeekCount = e.target.checked; state.prefsTouched = true; saveState(); renderAll(); };
     $('quickCheckInBtn').onclick = () => {
       state.semesterCompletedRuns = Math.min(state.semesterTotalRuns, Number(state.semesterCompletedRuns) + 1);
       saveState();
       renderAll();
     };
 
-    // Weekend quick toggle & specific exclude date
     $('toggleWeekendQuickBtn').onclick = () => {
       const weekendEnabled = state.allowedWeekdays.includes(6) || state.allowedWeekdays.includes(0);
       state.allowedWeekdays = weekendEnabled ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 0];
+      state.prefsTouched = true;
       saveState();
       renderAll();
     };
@@ -1291,17 +1467,18 @@
         state.excludedDates.push(val);
         state.excludedDates.sort();
       }
+      state.prefsTouched = true;
       saveState();
       renderAll();
     };
 
-    // Weather tolerance sliders
     const bindSlider = (id, field, parseFn) => {
       $(id).oninput = (e) => {
         state.tolerance[field] = parseFn(e.target.value);
         if (field === 'tempMin' && state.tolerance.tempMin >= state.tolerance.tempMax) state.tolerance.tempMax = state.tolerance.tempMin + 2;
         if (field === 'tempMax' && state.tolerance.tempMax <= state.tolerance.tempMin) state.tolerance.tempMin = state.tolerance.tempMax - 2;
         state.activePreset = 'custom';
+        state.prefsTouched = true;
         saveState();
         renderAll();
       };
@@ -1317,28 +1494,28 @@
     $('chkSevere').onchange = (e) => {
       state.tolerance.blockSevereHazards = e.target.checked;
       state.activePreset = 'custom';
+      state.prefsTouched = true;
       saveState();
       renderAll();
     };
 
-    // Rules sliders
     $('slValidStart').oninput = (e) => {
       state.rules.validStartHour = Number(e.target.value);
       if (state.rules.validStartHour >= state.rules.validEndHour) state.rules.validEndHour = state.rules.validStartHour + 2;
-      saveState(); renderAll();
+      state.prefsTouched = true; saveState(); renderAll();
     };
     $('slValidEnd').oninput = (e) => {
       state.rules.validEndHour = Number(e.target.value);
       if (state.rules.validEndHour <= state.rules.validStartHour) state.rules.validStartHour = state.rules.validEndHour - 2;
-      saveState(); renderAll();
+      state.prefsTouched = true; saveState(); renderAll();
     };
-    $('slDuration').oninput = (e) => { state.rules.durationMinutes = Number(e.target.value); saveState(); renderAll(); };
-    $('slBuffer').oninput = (e) => { state.rules.commuteBufferMinutes = Number(e.target.value); saveState(); renderAll(); };
-    $('slTargetRuns').oninput = (e) => { state.rules.targetRuns = Number(e.target.value); saveState(); renderAll(); };
-    $('selPeriod').onchange = (e) => { state.rules.preferredPeriod = e.target.value; saveState(); renderAll(); };
-    $('chkMeal').onchange = (e) => { state.rules.avoidPostMeal = e.target.checked; saveState(); renderAll(); };
+    $('slDuration').oninput = (e) => { state.rules.durationMinutes = Number(e.target.value); state.prefsTouched = true; saveState(); renderAll(); };
+    $('slBuffer').oninput = (e) => { state.rules.commuteBufferMinutes = Number(e.target.value); state.prefsTouched = true; saveState(); renderAll(); };
+    $('slTargetRuns').oninput = (e) => { state.rules.targetRuns = Number(e.target.value); state.prefsTouched = true; saveState(); renderAll(); };
+    $('selPeriod').onchange = (e) => { state.rules.preferredPeriod = e.target.value; state.prefsTouched = true; saveState(); renderAll(); };
+    $('chkMeal').onchange = (e) => { state.rules.avoidPostMeal = e.target.checked; state.prefsTouched = true; saveState(); renderAll(); };
 
-    // Expand / Collapse on Tab 1
+    // Expand / Collapse
     $('toggleDiagBtn').onclick = () => {
       state.diagExpanded = !state.diagExpanded;
       $('diagList').classList.toggle('hidden', !state.diagExpanded);
@@ -1355,7 +1532,7 @@
       renderAll();
     };
 
-    // Tab 3: Schedule Import & Add
+    // Tab 3: Schedule Import & Manual Add
     $('schedFilterSelect').onchange = (e) => { state.schedFilter = e.target.value; renderAll(); };
     $('scheduleFileInput').onchange = (e) => {
       const file = e.target.files && e.target.files[0];
@@ -1368,9 +1545,10 @@
         fb.classList.remove('hidden');
         if (parsed.length) {
           state.events = parsed;
+          state.previewMode = false;
           state.manualSelectedStarts = [];
           saveState();
-          fb.textContent = `已导入整学期共 ${parsed.length} 节课程，并自动更新学期与本周排期！`;
+          fb.textContent = `已导入整学期共 ${parsed.length} 节课程，并自动更新排期！`;
           renderAll();
         } else {
           fb.textContent = '未解析到有效课程，请确认 .ics / .csv 文件格式正确。';
@@ -1378,18 +1556,12 @@
       };
       reader.readAsText(file, 'utf-8');
     };
-    $('resetSampleBtn').onclick = () => {
-      state.events = generateSampleSemesterSchedule();
-      state.manualSelectedStarts = [];
-      saveState();
-      renderAll();
-    };
     $('downloadSampleIcsBtn').onclick = () => {
-      downloadFile(buildIcsString(generateSampleSemesterSchedule().slice(0, 40), false), 'sample_semester_schedule.ics', 'text/calendar;charset=utf-8');
+      downloadFile(buildIcsString(generatePreviewSemesterSchedule().slice(0, 40), false), 'sample_semester_schedule.ics', 'text/calendar;charset=utf-8');
     };
     $('clearEventsBtn').onclick = () => { state.events = []; state.manualSelectedStarts = []; saveState(); renderAll(); };
     $('addEventBtn').onclick = () => {
-      const title = $('addTitle').value.trim() || '自定义课程';
+      const title = $('addTitle').value.trim() || '自定义日程';
       const location = $('addLoc').value.trim();
       const s = parseIsoSafe($('addStart').value);
       const e = parseIsoSafe($('addEnd').value);
@@ -1397,6 +1569,7 @@
         alert('请选择有效的开始和结束时间（结束时间需晚于开始时间）');
         return;
       }
+      if (state.previewMode) state.previewMode = false;
       const repeat = $('addRepeatWeekly').checked;
       const semEndMs = dateStrToLocalMs(state.semesterEnd) + 86400000;
       if (repeat && !isNaN(semEndMs)) {
@@ -1417,59 +1590,13 @@
     };
     $('exportIcsBtn').onclick = () => {
       if (!state.lastPlan || !state.lastPlan.selected.length) {
-        alert('当前暂无可导出的安排，请先解锁或选入至少一个跑步时段。');
+        alert('当前暂无可导出的跑步安排。');
         return;
       }
       downloadFile(buildIcsString(state.lastPlan.selected, true), 'campus_run_plan.ics', 'text/calendar;charset=utf-8');
     };
 
-    // Tab 4: Weather
-    const applyMock = (idx) => {
-      state.weatherMode = 'mock';
-      state.scenarioIdx = Number(idx);
-      $('quickScenario').value = String(idx);
-      $('selScenarioSettings').value = String(idx);
-      state.weather = generateMockWeather(state.scenarioIdx);
-      state.weatherSourceLabel = `模拟：${SCENARIOS[state.scenarioIdx]}`;
-      saveState();
-      renderAll();
-    };
-    $('quickScenario').onchange = (e) => applyMock(e.target.value);
-    $('selScenarioSettings').onchange = (e) => applyMock(e.target.value);
-    $('modeMockBtn').onclick = () => applyMock(state.scenarioIdx);
-    $('modeLiveBtn').onclick = () => { state.weatherMode = 'live'; saveState(); renderAll(); };
-
-    $('selCity').onchange = (e) => {
-      const idx = Number(e.target.value);
-      const c = CITIES[idx];
-      state.cityIndex = idx;
-      state.cityName = c.name;
-      state.lat = c.lat;
-      state.lon = c.lon;
-      $('customCityInput').value = '';
-      saveState();
-      renderAll();
-    };
-    $('gpsBtn').onclick = () => {
-      if (!navigator.geolocation) { alert('当前浏览器不支持定位，请直接选择城市。'); return; }
-      $('gpsBtn').innerHTML = `${SVG.pin}定位中...`;
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          state.lat = Number(pos.coords.latitude.toFixed(2));
-          state.lon = Number(pos.coords.longitude.toFixed(2));
-          state.cityName = `当前位置 (${state.lat}, ${state.lon})`;
-          $('gpsBtn').innerHTML = `${SVG.pin}自动定位学校`;
-          saveState();
-          renderAll();
-        },
-        () => {
-          $('gpsBtn').innerHTML = `${SVG.pin}自动定位学校`;
-          alert('未获得定位权限，可直接选择城市。');
-        },
-        { timeout: 8000 }
-      );
-    };
-
+    // Tab 4: QWeather Credentials & Fetch
     ['qwHost', 'qwKey', 'qwJwt'].forEach((id) => {
       $(id).oninput = (e) => { state[id] = e.target.value; saveState(); };
     });
@@ -1479,14 +1606,15 @@
       $('fetchLiveBtn').textContent = '正在拉取和风天气...';
       try {
         const res = await fetchLiveQWeather();
-        state.weatherMode = 'live';
-        state.weather = res.weather;
-        state.weatherSourceLabel = res.label;
+        state.previewMode = false;
+        state.liveWeather = res.weather;
+        state.liveWeatherLabel = res.label;
+        state.manualSelectedStarts = [];
         saveState();
         renderAll();
-        alert(`已更新 ${state.cityName} 未来 ${res.weather.length} 小时天气`);
+        alert(`已更新 ${getFullLocationDisplay()} 未来 ${res.weather.length} 小时天气`);
       } catch (err) {
-        errBox.textContent = err.message || '请求失败，请检查和风 API Host / Key 及网络';
+        errBox.textContent = err.message || '请求失败，请检查地区与和风凭据';
         errBox.classList.remove('hidden');
       } finally {
         $('fetchLiveBtn').textContent = '拉取和风 72 小时天气';
@@ -1499,30 +1627,12 @@
 
     // 4-Tab Navigation
     document.querySelectorAll('.nav-btn').forEach((btn) => {
-      btn.onclick = () => {
-        const target = btn.dataset.tab;
-        state.activeTab = target;
-        $('topbarTitle').textContent = TAB_TITLES[target] || '跑步安排';
-        ['plan', 'prefs', 'schedule', 'settings'].forEach((t) => {
-          $(`tab-${t}`).classList.toggle('hidden', t !== target);
-        });
-        document.querySelectorAll('.nav-btn').forEach((b) => {
-          b.classList.toggle('active', b.dataset.tab === target);
-        });
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      };
+      btn.onclick = () => switchTab(btn.dataset.tab);
     });
   }
 
   // ==================== Boot ====================
   loadState();
-  if (!state.weather.length) {
-    state.weather = generateMockWeather(state.scenarioIdx);
-    state.weatherSourceLabel = `模拟：${SCENARIOS[state.scenarioIdx]}`;
-  }
-  if (!state.events.length) {
-    state.events = generateSampleSemesterSchedule();
-  }
   initUI();
   renderAll();
 })();
