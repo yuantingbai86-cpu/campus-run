@@ -1471,8 +1471,11 @@
         ? `每日天气提醒：上次更新于 ${state.lastWeatherRefreshDate.slice(5)}，建议今天刷新一次保证准确`
         : '每日天气提醒：建议每天刷新一次天气预报，确保降水与气温准确';
     }
-    $('weatherUpdateMeta').textContent = (!state.previewMode && state.lastWeatherRefreshAt)
-      ? `· ${state.lastWeatherRefreshDate === today ? '今日' : state.lastWeatherRefreshDate.slice(5)} ${fmtTime(state.lastWeatherRefreshAt)} 更新`
+    const refreshDayLabel = state.lastWeatherRefreshDate === today
+      ? '今日'
+      : (state.lastWeatherRefreshDate ? state.lastWeatherRefreshDate.slice(5) : '');
+    $('weatherUpdateMeta').textContent = (!state.previewMode && state.lastWeatherRefreshAt && refreshDayLabel)
+      ? `· ${refreshDayLabel} ${fmtTime(state.lastWeatherRefreshAt)} 更新`
       : '';
 
     // Semester Progress Card
@@ -2048,6 +2051,7 @@
     $('clearCacheBtn').onclick = () => {
       Object.keys(localStorage).forEach((k) => { if (k.startsWith(WEATHER_CACHE_PREFIX)) localStorage.removeItem(k); });
       state.lastWeatherRefreshDate = '';
+      state.lastWeatherRefreshAt = 0;
       saveState();
       renderAll();
       alert('已清除本地天气缓存。');
