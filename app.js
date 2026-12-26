@@ -54,6 +54,7 @@
   const fmtDate = (ms) => { const d = new Date(ms); return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${WEEKDAYS[d.getDay()]}`; };
   const fmtShortDate = (ms) => { const d = new Date(ms); return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}(${WEEKDAYS[d.getDay()]})`; };
   const fmtRange = (s, e) => { const a = new Date(s), b = new Date(e); return `${pad2(a.getHours())}:${pad2(a.getMinutes())}-${pad2(b.getHours())}:${pad2(b.getMinutes())}`; };
+  const fmtTime = (ms) => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
   const $ = (id) => document.getElementById(id);
 
   function dateStrToLocalMs(str) {
