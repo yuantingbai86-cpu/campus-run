@@ -41,10 +41,19 @@
 
   const TAB_TITLES = {
     plan: '跑步安排',
+    stats: '数据统计',
     prefs: '规则与偏好设置',
     schedule: '整学期课表',
     settings: '天气设置'
   };
+
+  const POSTER_QUOTES = [
+    '只要跑得够快，期末死线就追不上我',
+    '今天跑完，明天就可以理直气壮摸鱼了',
+    '操场的风很温柔，体育学分稳稳到手',
+    '不靠冲刺靠坚持，把每一次奔跑点亮成蒂芙尼蓝',
+    '早跑早超生，晴天不跑雨天徒伤悲'
+  ];
 
   const REGIONS = Array.isArray(window.CHINA_REGIONS) ? window.CHINA_REGIONS : [];
 
@@ -111,8 +120,16 @@
     excludedDates: [],
     activityRunDates: [],
     dailyCheckIns: {},
+    runWeatherLogs: [],
     completedSlotStarts: [],
     manualSelectedStarts: [],
+    posterStyle: 'minimal',
+    posterName: '',
+    posterQuote: POSTER_QUOTES[0],
+    statsView: 'heat',
+    calYear: new Date().getFullYear(),
+    calMonth: new Date().getMonth(),
+    mourningShown: false,
     tolerance: Object.assign({}, PRESETS.comfort),
     rules: {
       validStartHour: 6,
@@ -130,6 +147,8 @@
     // Transient cached preview datasets (never overwrite user's real data)
     previewEvents: [],
     previewWeather: [],
+    previewCheckIns: null,
+    previewWeatherLogs: null,
     lastPlan: null,
     lastMacro: null
   };
@@ -154,9 +173,76 @@
     return Math.min(schoolMax, desired);
   }
 
+  function ensurePreviewStats() {
+    if (state.previewCheckIns && state.previewWeatherLogs) return;
+    const base = new Date();
+    base.setHours(0, 0, 0, 0);
+    const checkIns = {};
+    const logs = [];
+    const sampleData = [
+      [1, 1, '晴天', 14], [2, 1, '多云/阴', 12], [4, 1, '微雨/雨天', 11],
+      [6, 1, '晴天', 16], [9, 2, '晴天', 18], [12, 1, '多云/阴', 15],
+      [15, 1, '晴天', 17], [18, 1, '低温/寒风', 5], [21, 1, '晴天', 19],
+      [24, 1, '多云/阴', 16], [28, 2, '微雨/雨天', 13], [32, 1, '晴天', 20],
+      [36, 1, '大风', 15], [40, 1, '晴天', 21], [45, 1, '多云/阴', 18],
+      [50, 1, '晴天', 22], [55, 1, '微雨/雨天', 16]
+    ];
+    sampleData.forEach(([off, cnt, bucket, temp]) => {
+      const dk = dayKey(base.getTime() - off * 86400000);
+      checkIns[dk] = cnt;
+      for (let i = 0; i < cnt; i++) {
+        logs.push({ date: dk, bucket, temp, conditionText: bucket });
+      }
+    });
+    state.previewCheckIns = checkIns;
+    state.previewWeatherLogs = logs;
+  }
+
+  function getActiveCheckIns() {
+    if (state.previewMode) {
+      ensurePreviewStats();
+      return state.previewCheckIns;
+    }
+    if (!state.dailyCheckIns || typeof state.dailyCheckIns !== 'object') state.dailyCheckIns = {};
+    return state.dailyCheckIns;
+  }
+
+  function getActiveWeatherLogs() {
+    if (state.previewMode) {
+      ensurePreviewStats();
+      return state.previewWeatherLogs;
+    }
+    if (!Array.isArray(state.runWeatherLogs)) state.runWeatherLogs = [];
+    return state.runWeatherLogs;
+  }
+
   function getDayDoneCount(dk) {
-    if (!state.dailyCheckIns || typeof state.dailyCheckIns !== 'object') return 0;
-    return Math.max(0, Number(state.dailyCheckIns[dk]) || 0);
+    const map = getActiveCheckIns();
+    return Math.max(0, Number(map[dk]) || 0);
+  }
+
+  function classifyWeatherSample(w) {
+    if (!w) return null;
+    const text = String(w.conditionText || '');
+    const precip = Number(w.precipMm) || 0;
+    const wind = Number(w.windScale) || 0;
+    const temp = Number(w.temp);
+    if (precip >= 0.1 || text.includes('雨') || text.includes('雪')) return '微雨/雨天';
+    if (wind >= 5) return '大风';
+    if (Number.isFinite(temp) && temp <= 6) return '低温/寒风';
+    if (text.includes('晴')) return '晴天';
+    return '多云/阴';
+  }
+
+  function findWeatherSampleNear(targetMs) {
+    const list = getActiveWeather();
+    if (!list || !list.length) return null;
+    let best = null, bestDiff = Infinity;
+    for (const w of list) {
+      const diff = Math.abs(w.timeMs - targetMs);
+      if (diff < bestDiff) { bestDiff = diff; best = w; }
+    }
+    return bestDiff <= 6 * 3600000 ? best : null;
   }
 
   function pruneOldCheckInsAndSlots() {
@@ -175,7 +261,8 @@
 
   function recordRunCheckIn(dk, slotStartMs = null) {
     const targetDay = dk || todayKey();
-    if (!state.dailyCheckIns || typeof state.dailyCheckIns !== 'object') state.dailyCheckIns = {};
+    const map = getActiveCheckIns();
+    const logs = getActiveWeatherLogs();
     if (!Array.isArray(state.completedSlotStarts)) state.completedSlotStarts = [];
 
     if (slotStartMs !== null) {
@@ -187,16 +274,28 @@
     const done = getDayDoneCount(targetDay);
     const schoolMax = getDaySchoolMax(targetDay);
     if (done >= schoolMax) {
-      // Already hit school daily max; just ensure remaining cards on this day are cleared
       state.manualSelectedStarts = state.manualSelectedStarts.filter((x) => dayKey(x) !== targetDay);
       saveState();
       renderAll();
       return false;
     }
 
-    state.dailyCheckIns[targetDay] = done + 1;
-    state.semesterCompletedRuns = Math.min(state.semesterTotalRuns, Number(state.semesterCompletedRuns) + 1);
-    if (state.dailyCheckIns[targetDay] >= schoolMax) {
+    map[targetDay] = done + 1;
+    if (!state.previewMode) {
+      state.semesterCompletedRuns = Math.min(state.semesterTotalRuns, Number(state.semesterCompletedRuns) + 1);
+    }
+    // Capture current or slot weather into runWeatherLogs
+    const sample = findWeatherSampleNear(slotStartMs || Date.now());
+    const bucket = classifyWeatherSample(sample);
+    if (bucket) {
+      logs.push({
+        date: targetDay,
+        bucket,
+        temp: sample && Number.isFinite(Number(sample.temp)) ? Number(sample.temp) : null,
+        conditionText: (sample && sample.conditionText) || bucket
+      });
+    }
+    if (map[targetDay] >= schoolMax) {
       state.manualSelectedStarts = state.manualSelectedStarts.filter((x) => dayKey(x) !== targetDay);
     }
     saveState();
@@ -206,15 +305,24 @@
 
   function undoDayCheckIn(dk) {
     const targetDay = dk || todayKey();
+    const map = getActiveCheckIns();
+    const logs = getActiveWeatherLogs();
     const done = getDayDoneCount(targetDay);
     if (done <= 0) return;
-    state.dailyCheckIns[targetDay] = done - 1;
-    if (state.dailyCheckIns[targetDay] <= 0) delete state.dailyCheckIns[targetDay];
-    state.semesterCompletedRuns = Math.max(0, Number(state.semesterCompletedRuns) - 1);
-    // Remove the most recently marked completed slot on targetDay (if any)
+    map[targetDay] = done - 1;
+    if (map[targetDay] <= 0) delete map[targetDay];
+    if (!state.previewMode) {
+      state.semesterCompletedRuns = Math.max(0, Number(state.semesterCompletedRuns) - 1);
+    }
     for (let i = state.completedSlotStarts.length - 1; i >= 0; i--) {
       if (dayKey(state.completedSlotStarts[i]) === targetDay) {
         state.completedSlotStarts.splice(i, 1);
+        break;
+      }
+    }
+    for (let i = logs.length - 1; i >= 0; i--) {
+      if (logs[i] && logs[i].date === targetDay) {
+        logs.splice(i, 1);
         break;
       }
     }
@@ -273,7 +381,7 @@
 
   function buildBackupPayload() {
     return {
-      version: 4,
+      version: 5,
       exportedAt: new Date().toISOString(),
       activePreset: state.activePreset,
       previewMode: state.previewMode,
@@ -303,8 +411,12 @@
       excludedDates: state.excludedDates,
       activityRunDates: state.activityRunDates,
       dailyCheckIns: state.dailyCheckIns,
+      runWeatherLogs: state.runWeatherLogs,
       completedSlotStarts: state.completedSlotStarts,
       manualSelectedStarts: state.manualSelectedStarts,
+      posterStyle: state.posterStyle,
+      posterName: state.posterName,
+      posterQuote: state.posterQuote,
       tolerance: state.tolerance,
       rules: state.rules,
       events: state.events
@@ -320,7 +432,8 @@
       'forecastDaysUserPicked', 'lastWeatherRefreshDate', 'lastWeatherRefreshAt',
       'provinceName', 'cityName', 'districtName', 'lat', 'lon',
       'qwHost', 'qwKey', 'qwJwt', 'liveWeatherLabel',
-      'semesterStart', 'semesterEnd', 'semesterTotalRuns', 'semesterCompletedRuns', 'autoWeekCount'
+      'semesterStart', 'semesterEnd', 'semesterTotalRuns', 'semesterCompletedRuns', 'autoWeekCount',
+      'posterStyle', 'posterName', 'posterQuote'
     ].forEach((k) => {
       if (saved[k] !== undefined) state[k] = saved[k];
     });
@@ -334,6 +447,7 @@
     if (Array.isArray(saved.excludedDates)) state.excludedDates = saved.excludedDates;
     if (Array.isArray(saved.activityRunDates)) state.activityRunDates = saved.activityRunDates;
     if (saved.dailyCheckIns && typeof saved.dailyCheckIns === 'object') state.dailyCheckIns = saved.dailyCheckIns;
+    if (Array.isArray(saved.runWeatherLogs)) state.runWeatherLogs = saved.runWeatherLogs;
     if (Array.isArray(saved.completedSlotStarts)) state.completedSlotStarts = saved.completedSlotStarts;
     if (Array.isArray(saved.manualSelectedStarts)) state.manualSelectedStarts = saved.manualSelectedStarts;
     if (Array.isArray(saved.events)) state.events = saved.events;
@@ -1215,7 +1329,7 @@
   function switchTab(target) {
     state.activeTab = target;
     $('topbarTitle').textContent = TAB_TITLES[target] || '跑步安排';
-    ['plan', 'prefs', 'schedule', 'settings'].forEach((t) => {
+    ['plan', 'stats', 'prefs', 'schedule', 'settings'].forEach((t) => {
       $(`tab-${t}`).classList.toggle('hidden', t !== target);
     });
     document.querySelectorAll('.nav-btn').forEach((b) => {
@@ -1675,6 +1789,630 @@
         renderAll();
       };
     });
+
+    // Tab: Stats, Deadline Risk, Weather Preference Analytics & Poster
+    renderStatsTab();
+  }
+
+  // ==================== Stats, Deadline Risk, Weather Pref & Poster ====================
+  let pendingBackfillDate = null;
+
+  function showMourningModal(st) {
+    const baseMax = Math.max(1, Math.min(4, Number(state.rules.schoolMaxRunsPerDay) || 1));
+    $('mourningSub').textContent = `本学期还差 ${st.remainingRuns} 次，但按学校每日最多 ${baseMax} 次的规则，哪怕接下来天天跑满最多也只能再跑 ${st.maxSchoolAbsoluteCapacity} 次……`;
+    $('mourningModal').classList.remove('hidden');
+  }
+
+  function closeBackfillModal() {
+    pendingBackfillDate = null;
+    $('backfillModal').classList.add('hidden');
+  }
+
+  function openBackfillConfirm(ds) {
+    pendingBackfillDate = ds;
+    const cur = getDayDoneCount(ds);
+    const isToday = ds === todayKey();
+    $('bfTitle').textContent = `${isToday ? '今日记录修正' : '历史补卡确认'} · ${ds}`;
+    $('bfCurrentBadge').textContent = cur === 0 ? '未打卡' : (cur === 1 ? '已跑 1 次' : `已跑 ${cur} 次`);
+    $('bfHint').textContent = cur === 0
+      ? '请确认当天确实已跑完校园跑，避免手滑误点导致进度虚高、以为自己跑完了哦～'
+      : '修改历史记录会同步更新本学期总进度与死线预警，请确认后再操作：';
+    $('bfWeatherSelect').value = '';
+    $('bfWeatherWrap').classList.toggle('hidden', cur >= 2);
+    $('bfSet1Btn').classList.toggle('hidden', cur === 1);
+    $('bfSet2Btn').classList.toggle('hidden', cur === 2);
+    $('bfClearBtn').classList.toggle('hidden', cur === 0);
+    $('backfillModal').classList.remove('hidden');
+  }
+
+  function applyBackfillCount(nextCount) {
+    if (!pendingBackfillDate) return;
+    const ds = pendingBackfillDate;
+    const map = getActiveCheckIns();
+    const logs = getActiveWeatherLogs();
+    const oldCount = getDayDoneCount(ds);
+    const delta = nextCount - oldCount;
+    const pickedWeather = $('bfWeatherSelect').value;
+
+    if (nextCount <= 0) delete map[ds];
+    else map[ds] = nextCount;
+
+    if (!state.previewMode) {
+      state.semesterCompletedRuns = Math.max(0, Math.min(state.semesterTotalRuns, Number(state.semesterCompletedRuns) + delta));
+    }
+
+    if (nextCount <= 0) {
+      for (let i = logs.length - 1; i >= 0; i--) {
+        if (logs[i] && logs[i].date === ds) logs.splice(i, 1);
+      }
+    } else if (delta > 0 && pickedWeather) {
+      for (let i = 0; i < delta; i++) {
+        logs.push({ date: ds, bucket: pickedWeather, temp: null, conditionText: pickedWeather });
+      }
+    } else if (delta < 0) {
+      let toRemove = -delta;
+      for (let i = logs.length - 1; i >= 0 && toRemove > 0; i--) {
+        if (logs[i] && logs[i].date === ds) {
+          logs.splice(i, 1);
+          toRemove--;
+        }
+      }
+    }
+
+    closeBackfillModal();
+    saveState();
+    renderAll();
+  }
+
+  function computeDeadlineAndStats() {
+    const map = getActiveCheckIns();
+    const entries = Object.entries(map).filter(([, c]) => Number(c) > 0);
+    const checkInSum = entries.reduce((sum, [, c]) => sum + Number(c), 0);
+    const totalCompleted = state.previewMode
+      ? checkInSum
+      : Math.max(0, Number(state.semesterCompletedRuns) || 0);
+    const totalRuns = Math.max(1, Number(state.semesterTotalRuns) || 36);
+    const totalDays = entries.length;
+    const activityDays = entries.filter(([, c]) => Number(c) >= 2).length;
+
+    const todayDt = new Date();
+    todayDt.setHours(0, 0, 0, 0);
+    const todayMs = todayDt.getTime();
+    const todayStr = dayKey(todayMs);
+
+    // Current streak (ending today or yesterday)
+    let curStreak = 0;
+    let cursorMs = map[todayStr] > 0 ? todayMs : todayMs - 86400000;
+    while (map[dayKey(cursorMs)] > 0) {
+      curStreak++;
+      cursorMs -= 86400000;
+    }
+
+    // Best streak
+    const sortedDayMs = entries
+      .map(([k]) => dateStrToLocalMs(k))
+      .filter((ms) => !isNaN(ms))
+      .sort((a, b) => a - b);
+    let bestStreak = 0, streakRun = 0, prevMs = null;
+    for (const ms of sortedDayMs) {
+      if (prevMs !== null && Math.round((ms - prevMs) / 86400000) === 1) streakRun++;
+      else streakRun = 1;
+      if (streakRun > bestStreak) bestStreak = streakRun;
+      prevMs = ms;
+    }
+
+    // Remaining capacity from today through semesterEnd (inclusive)
+    let endMs = dateStrToLocalMs(state.semesterEnd);
+    if (isNaN(endMs)) endMs = todayMs + 60 * 86400000;
+    const daysLeft = endMs < todayMs ? 0 : Math.floor((endMs - todayMs) / 86400000) + 1;
+    let maxPlanCapacity = 0;
+    let maxSchoolAbsoluteCapacity = 0;
+    for (let dMs = todayMs; dMs <= endMs; dMs += 86400000) {
+      const dk = dayKey(dMs);
+      const schoolMax = getDaySchoolMax(dk);
+      const done = getDayDoneCount(dk);
+      const rem = Math.max(0, schoolMax - done);
+      maxSchoolAbsoluteCapacity += rem;
+      if (isDayAllowed(dMs)) {
+        maxPlanCapacity += rem;
+      }
+    }
+
+    const remainingRuns = Math.max(0, totalRuns - totalCompleted);
+    const schoolBase = Math.max(1, Math.min(4, Number(state.rules.schoolMaxRunsPerDay) || 1));
+    const slackRuns = maxPlanCapacity - remainingRuns;
+    const slackDays = Math.floor(slackRuns / schoolBase);
+    const weeksLeft = Math.max(1 / 7, daysLeft / 7);
+    const needPerWeek = remainingRuns === 0 ? 0 : Number((remainingRuns / weeksLeft).toFixed(1));
+    const isImpossible = remainingRuns > maxSchoolAbsoluteCapacity;
+
+    let level = 'safe'; // done | doomed | danger | warn | safe
+    if (remainingRuns === 0) level = 'done';
+    else if (isImpossible) level = 'doomed';
+    else if (slackRuns < 0 || slackDays <= 2) level = 'danger';
+    else if (slackDays <= 6) level = 'warn';
+
+    return {
+      totalCompleted, totalRuns, totalDays, activityDays, curStreak, bestStreak,
+      daysLeft, remainingRuns, maxPlanCapacity, maxSchoolAbsoluteCapacity,
+      slackRuns, slackDays, needPerWeek, isImpossible, level
+    };
+  }
+
+  function computeWeatherPrefStats() {
+    const logs = getActiveWeatherLogs();
+    const counts = {};
+    let tempSum = 0, tempCount = 0;
+    for (const item of logs) {
+      if (!item || !item.bucket) continue;
+      counts[item.bucket] = (counts[item.bucket] || 0) + 1;
+      if (item.temp !== null && item.temp !== undefined && Number.isFinite(Number(item.temp))) {
+        tempSum += Number(item.temp);
+        tempCount++;
+      }
+    }
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const items = Object.entries(counts)
+      .map(([bucket, count]) => ({
+        bucket,
+        count,
+        pct: total > 0 ? Math.round((count / total) * 100) : 0
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    const personaMap = {
+      '晴天': '阳光晴天派',
+      '多云/阴': '阴天舒适党',
+      '微雨/雨天': '雨中浪漫跑者',
+      '低温/寒风': '冬季抗冻铁人',
+      '大风': '追风少年'
+    };
+    const top = items[0] || null;
+    const persona = top ? (personaMap[top.bucket] || '全天候跑者') : '待积累数据';
+    const avgTemp = tempCount > 0 ? Number((tempSum / tempCount).toFixed(1)) : null;
+
+    // Fallback label from user's preference sliders if no check-in logs yet
+    const presetName = (PRESETS[state.activePreset] && PRESETS[state.activePreset].name) || '自定义天气';
+    return { total, items, top, persona, avgTemp, presetName };
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawStatsPoster(st, wStats) {
+    const canvas = $('posterCanvas');
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const W = canvas.width, H = canvas.height;
+    const theme = state.posterStyle || 'minimal';
+    const todayStr = todayKey();
+
+    const pal = theme === 'tiffany'
+      ? { bg: '#0ABAB5', card: '#FFFFFF', text: '#191919', sub: '#666666', accent: '#0ABAB5', soft: '#EAF9F8', line: '#E5E7EB', headerText: '#FFFFFF', headerSub: 'rgba(255,255,255,0.88)' }
+      : (theme === 'dark'
+        ? { bg: '#111618', card: '#1B2226', text: '#F3F4F6', sub: '#9CA3AF', accent: '#2DD4BF', soft: 'rgba(45,212,191,0.14)', line: '#2C353B', headerText: '#F9FAFB', headerSub: '#9CA3AF' }
+        : { bg: '#EDEDED', card: '#FFFFFF', text: '#191919', sub: '#767676', accent: '#0ABAB5', soft: '#EAF9F8', line: '#E6E6E6', headerText: '#191919', headerSub: '#767676' });
+
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Top Header
+    ctx.fillStyle = pal.headerText;
+    ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('校园跑学期战报', 44, 76);
+    const subName = (state.posterName || '').trim() || (getSelectedLocationDisplay() !== '未选地区' ? `${getSelectedLocationDisplay()} · 校园跑打卡` : '校园跑智能规划助手');
+    ctx.fillStyle = pal.headerSub;
+    ctx.font = '20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(subName.slice(0, 22), 44, 112);
+
+    // Date Pill
+    ctx.fillStyle = theme === 'tiffany' ? 'rgba(255,255,255,0.22)' : pal.soft;
+    roundRectPath(ctx, W - 216, 46, 172, 42, 21);
+    ctx.fill();
+    ctx.fillStyle = theme === 'tiffany' ? '#FFFFFF' : pal.accent;
+    ctx.font = '600 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(todayStr, W - 130, 73);
+    ctx.textAlign = 'left';
+
+    // Main Card (144 .. 1012)
+    ctx.fillStyle = pal.card;
+    roundRectPath(ctx, 36, 144, W - 72, 868, 22);
+    ctx.fill();
+
+    // Progress Ring
+    const pct = Math.min(1, st.totalCompleted / Math.max(1, st.totalRuns));
+    const cx = 165, cy = 274, r = 74;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = pal.line;
+    ctx.lineWidth = 15;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 15;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    ctx.fillStyle = pal.text;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(`${Math.round(pct * 100)}%`, cx, cy + 8);
+    ctx.fillStyle = pal.sub;
+    ctx.font = '17px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('学期达成率', cx, cy + 35);
+    ctx.textAlign = 'left';
+
+    // Right Metrics
+    ctx.fillStyle = pal.sub;
+    ctx.font = '19px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('已完成校园跑', 290, 226);
+    ctx.fillStyle = pal.accent;
+    ctx.font = 'bold 56px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(`${st.totalCompleted}`, 290, 290);
+    const numW = ctx.measureText(`${st.totalCompleted}`).width;
+    ctx.fillStyle = pal.sub;
+    ctx.font = '25px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(`/ ${st.totalRuns} 次`, 290 + numW + 10, 288);
+
+    // Status Pill
+    const badgeText = st.level === 'done' ? '已通关 · 满分达成'
+      : (st.level === 'doomed' ? '🕯️ 沉痛哀悼 · 校规已无解'
+      : (st.level === 'safe' ? `节奏充裕 · 还可摸鱼 ${st.slackDays} 天`
+      : (st.level === 'warn' ? `建议提速 · 每周需跑 ${st.needPerWeek} 次`
+      : (st.slackRuns < 0 ? '方案跑不完啦 · 赶紧去修改' : '不每天跑就完蛋啦！'))));
+    const badgeBg = st.level === 'doomed' ? '#111111'
+      : (st.level === 'danger' ? 'rgba(239,68,68,0.14)' : (st.level === 'warn' ? 'rgba(249,115,22,0.14)' : pal.soft));
+    const badgeColor = st.level === 'doomed' ? '#FFFFFF'
+      : (st.level === 'danger' ? '#DC2626' : (st.level === 'warn' ? '#EA580C' : pal.accent));
+    ctx.fillStyle = badgeBg;
+    roundRectPath(ctx, 290, 316, 376, 42, 10);
+    ctx.fill();
+    ctx.fillStyle = badgeColor;
+    ctx.font = '600 19px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(badgeText, 308, 344);
+
+    // Divider 1
+    ctx.fillStyle = pal.line;
+    ctx.fillRect(66, 390, W - 132, 1.5);
+
+    // 3 Mini Stats Row
+    const mini = [
+      { val: `${st.totalDays} 天`, lbl: '累计打卡日' },
+      { val: `${st.bestStreak} 天`, lbl: '最长连续打卡' },
+      { val: `${st.activityDays} 天`, lbl: '活动/多跑日' }
+    ];
+    mini.forEach((m, i) => {
+      const x = 66 + i * 212;
+      ctx.fillStyle = pal.text;
+      ctx.font = 'bold 29px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(m.val, x, 444);
+      ctx.fillStyle = pal.sub;
+      ctx.font = '17px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(m.lbl, x, 474);
+    });
+
+    // Divider 2
+    ctx.fillStyle = pal.line;
+    ctx.fillRect(66, 498, W - 132, 1.5);
+
+    // Weather Preference Section inside Poster
+    ctx.fillStyle = pal.text;
+    ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('最爱开跑天气统计', 66, 536);
+
+    const wTagText = wStats.top ? `${wStats.persona} · ${wStats.top.bucket} ${wStats.top.pct}%` : `滑块偏好：${wStats.presetName}`;
+    ctx.fillStyle = pal.soft;
+    const tagW = Math.min(340, Math.max(190, wTagText.length * 16 + 34));
+    roundRectPath(ctx, W - 66 - tagW, 512, tagW, 34, 17);
+    ctx.fill();
+    ctx.fillStyle = pal.accent;
+    ctx.font = '600 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(wTagText, W - 66 - tagW / 2, 535);
+    ctx.textAlign = 'left';
+
+    // Stacked weather preference bar
+    const barX = 66, barY = 558, barW = W - 132, barH = 16;
+    ctx.fillStyle = theme === 'dark' ? '#263036' : '#ECEFEF';
+    roundRectPath(ctx, barX, barY, barW, barH, 8);
+    ctx.fill();
+
+    const segColors = ['#0ABAB5', '#81D8D0', '#F97316', '#60A5FA', '#94A3B8'];
+    if (wStats.total > 0) {
+      let curX = barX;
+      wStats.items.slice(0, 5).forEach((it, idx) => {
+        const segW = idx === wStats.items.slice(0, 5).length - 1
+          ? Math.max(0, barX + barW - curX)
+          : Math.round((it.count / wStats.total) * barW);
+        if (segW > 0) {
+          ctx.fillStyle = segColors[idx % segColors.length];
+          roundRectPath(ctx, curX, barY, segW, barH, idx === 0 ? 8 : 2);
+          ctx.fill();
+          curX += segW;
+        }
+      });
+      const summaryParts = wStats.items.slice(0, 3).map((it) => `${it.bucket} ${it.pct}%`);
+      if (wStats.avgTemp !== null) summaryParts.push(`均温 ${wStats.avgTemp}°C`);
+      ctx.fillStyle = pal.sub;
+      ctx.font = '16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(summaryParts.join('  ·  '), 66, 600);
+    } else {
+      ctx.fillStyle = pal.sub;
+      ctx.font = '16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(`理想温度 ${state.tolerance.idealTemp}°C · 降水量上限 ${state.tolerance.maxPrecipMm.toFixed(1)}mm/h（打卡后自动统计实况占比）`, 66, 600);
+    }
+
+    // Divider 3
+    ctx.fillStyle = pal.line;
+    ctx.fillRect(66, 622, W - 132, 1.5);
+
+    // 16-week Mini Heatmap
+    ctx.fillStyle = pal.text;
+    ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('近 16 周打卡热力图', 66, 658);
+
+    const map = getActiveCheckIns();
+    const todayDt = new Date();
+    todayDt.setHours(0, 0, 0, 0);
+    const dow = todayDt.getDay() === 0 ? 6 : todayDt.getDay() - 1;
+    const endSunday = new Date(todayDt.getTime() + (6 - dow) * 86400000);
+    const startMonday = new Date(endSunday.getTime() - (16 * 7 - 1) * 86400000);
+    const cellSz = 28, gap = 12, startX = 66, startY = 674;
+    for (let w = 0; w < 16; w++) {
+      for (let row = 0; row < 7; row++) {
+        const d = new Date(startMonday.getTime() + (w * 7 + row) * 86400000);
+        const cnt = Number(map[dayKey(d.getTime())] || 0);
+        const x = startX + w * (cellSz + gap);
+        const y = startY + row * (cellSz + 6);
+        ctx.fillStyle = cnt === 0
+          ? (theme === 'dark' ? '#263036' : '#ECEFEF')
+          : (cnt === 1 ? '#0ABAB5' : '#078C88');
+        roundRectPath(ctx, x, y, cellSz, cellSz, 5);
+        ctx.fill();
+        if (cnt >= 2) {
+          ctx.fillStyle = '#F97316';
+          ctx.beginPath();
+          ctx.arc(x + cellSz - 6, y + 6, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Quote Box inside card (924 .. 988)
+    ctx.fillStyle = pal.soft;
+    roundRectPath(ctx, 66, 924, W - 132, 64, 12);
+    ctx.fill();
+    ctx.fillStyle = pal.text;
+    ctx.font = '500 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    const q = `「${((state.posterQuote || POSTER_QUOTES[0]).trim()).slice(0, 24)}」`;
+    ctx.textAlign = 'center';
+    ctx.fillText(q, W / 2, 964);
+
+    // Footer
+    ctx.fillStyle = pal.headerSub;
+    ctx.font = '18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('校园跑智能规划助手 · 科学规划每一次奔跑', W / 2, H - 28);
+    ctx.textAlign = 'left';
+  }
+
+  function renderStatsTab() {
+    const st = computeDeadlineAndStats();
+    const wStats = computeWeatherPrefStats();
+    const pct = Math.min(100, Number(((st.totalCompleted / Math.max(1, st.totalRuns)) * 100).toFixed(1)));
+
+    // 1. Deadline Risk Card + Home Compact Strip
+    $('statsDoneVal').textContent = `${st.totalCompleted} / ${st.totalRuns}`;
+    $('statsNeedWeekVal').textContent = `${st.needPerWeek} 次`;
+    $('statsProgressBar').style.width = `${pct}%`;
+    $('statsProgressDetail').textContent = st.remainingRuns === 0
+      ? '已完成 100%，本学期校园跑圆满收官！'
+      : `已完成 ${pct}%，还差 ${st.remainingRuns} 次（剩 ${st.daysLeft} 天）`;
+    $('statsCapacityDetail').textContent = `按当前规则最多可再跑 ${st.maxPlanCapacity} 次`;
+
+    const badge = $('statsStatusBadge');
+    const box = $('statsCrisisBox');
+    const txt = $('statsCrisisText');
+    const slackEl = $('statsSlackVal');
+    const slackLbl = $('statsSlackLbl');
+    const reopenBtn = $('reopenMourningBtn');
+    const homeStrip = $('homeDeadlineNotice');
+    const homeText = $('homeDeadlineText');
+    const homeBtn = $('homeDeadlineActionBtn');
+
+    reopenBtn.classList.toggle('hidden', st.level !== 'doomed');
+
+    if (st.level === 'done') {
+      state.mourningShown = false;
+      badge.textContent = '已全部达标';
+      badge.style.cssText = 'background:var(--primary-soft);color:var(--primary-dark);';
+      box.style.cssText = 'background:var(--primary-soft);border-color:var(--primary-border);color:var(--text);';
+      slackEl.textContent = '已通关';
+      slackEl.style.color = 'var(--primary)';
+      slackLbl.textContent = '学期状态';
+      txt.textContent = `恭喜！你已经完成本学期全部 ${st.totalRuns} 次校园跑，接下来可以彻底放松或随心情自由开跑～`;
+      homeStrip.classList.add('hidden');
+    } else if (st.level === 'doomed') {
+      badge.textContent = '沉痛哀悼 🕯️';
+      badge.style.cssText = 'background:#111111;color:#ffffff;';
+      box.style.cssText = 'background:#f4f4f4;border-color:#111111;color:#111111;border-width:1.5px;';
+      slackEl.textContent = '无解';
+      slackEl.style.color = '#111111';
+      slackLbl.textContent = '校规极限判定';
+      txt.textContent = '🕯️🕯️让我们为这位跑不完了的同学沉痛哀悼🕯️🕯️';
+      homeStrip.className = 'deadline-strip is-doomed';
+      homeText.textContent = '🕯️🕯️让我们为这位跑不完了的同学沉痛哀悼🕯️🕯️';
+      homeBtn.textContent = '瞻仰哀悼框';
+      if (!state.mourningShown) {
+        state.mourningShown = true;
+        showMourningModal(st);
+      }
+    } else if (st.level === 'safe') {
+      state.mourningShown = false;
+      badge.textContent = '节奏充裕';
+      badge.style.cssText = 'background:var(--primary-soft);color:var(--primary-dark);';
+      box.style.cssText = 'background:var(--primary-soft);border-color:var(--primary-border);color:var(--text);';
+      slackEl.textContent = `${st.slackDays} 天`;
+      slackEl.style.color = 'var(--primary)';
+      slackLbl.textContent = '还可摸鱼天数';
+      txt.textContent = `当前进度很稳！按你现在的规则，还有 ${st.slackDays} 天的安全余量，碰到下雨或满课日放心跳过。`;
+      homeStrip.classList.add('hidden');
+    } else if (st.level === 'warn') {
+      state.mourningShown = false;
+      badge.textContent = '建议提速';
+      badge.style.cssText = 'background:rgba(249,115,22,0.14);color:#C2410C;';
+      box.style.cssText = 'background:rgba(249,115,22,0.09);border-color:rgba(249,115,22,0.35);color:var(--text);';
+      slackEl.textContent = `${Math.max(0, st.slackDays)} 天`;
+      slackEl.style.color = '#f97316';
+      slackLbl.textContent = '剩余容错天数';
+      txt.textContent = `容错空间不多啦！接下来每周至少要跑 ${st.needPerWeek} 次（仅剩 ${Math.max(0, st.slackDays)} 天可摸鱼），建议优先抓住未来 3 天的晴好窗口。`;
+      homeStrip.className = 'deadline-strip is-warn';
+      homeText.textContent = `进度提醒：仅剩 ${Math.max(0, st.slackDays)} 天容错，建议每周至少跑 ${st.needPerWeek} 次`;
+      homeBtn.textContent = '看统计';
+    } else {
+      state.mourningShown = false;
+      badge.textContent = '死线警报';
+      badge.style.cssText = 'background:var(--danger-bg);color:var(--danger-text);';
+      box.style.cssText = 'background:var(--danger-bg);border-color:var(--danger-border);color:var(--danger-text);';
+      slackEl.textContent = st.slackRuns < 0 ? `缺 ${Math.abs(st.slackRuns)} 次` : `${st.slackDays} 天`;
+      slackEl.style.color = 'var(--danger-text)';
+      slackLbl.textContent = st.slackRuns < 0 ? '当前规则缺口' : '极限容错';
+      const msg = st.slackRuns < 0
+        ? '你现在的方案跑不完啦！赶紧去修改吧！'
+        : '你用不着看这个网站了，接下来，如果不每天跑，你就完蛋啦！';
+      txt.textContent = msg;
+      homeStrip.className = 'deadline-strip is-danger';
+      homeText.textContent = msg;
+      homeBtn.textContent = st.slackRuns < 0 ? '去改规则' : '看统计';
+    }
+
+    // 2. Heatmap & Monthly Calendar
+    $('statTotalDays').textContent = `${st.totalDays} 天`;
+    $('statStreak').textContent = `${st.curStreak} 天`;
+    $('statBestStreak').textContent = `${st.bestStreak} 天`;
+    $('statActivityDays').textContent = `${st.activityDays} 天`;
+
+    const isHeat = state.statsView !== 'cal';
+    $('heatmapPane').classList.toggle('hidden', !isHeat);
+    $('calendarPane').classList.toggle('hidden', isHeat);
+    $('viewHeatBtn').classList.toggle('active', isHeat);
+    $('viewCalBtn').classList.toggle('active', !isHeat);
+
+    const map = getActiveCheckIns();
+    const todayDt = new Date();
+    todayDt.setHours(0, 0, 0, 0);
+    const todayMs = todayDt.getTime();
+    const todayStr = dayKey(todayMs);
+
+    // 16-week heatmap
+    const dow = todayDt.getDay() === 0 ? 6 : todayDt.getDay() - 1;
+    const endSunday = new Date(todayMs + (6 - dow) * 86400000);
+    const startMonday = new Date(endSunday.getTime() - (16 * 7 - 1) * 86400000);
+    const heatGrid = $('heatGrid');
+    heatGrid.innerHTML = '';
+    for (let w = 0; w < 16; w++) {
+      const col = document.createElement('div');
+      col.className = 'heat-col';
+      for (let r = 0; r < 7; r++) {
+        const d = new Date(startMonday.getTime() + (w * 7 + r) * 86400000);
+        const ds = dayKey(d.getTime());
+        const cnt = Number(map[ds] || 0);
+        const isFuture = d.getTime() > todayMs;
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        const lv = cnt === 0 ? 'heat-lv0' : (cnt === 1 ? 'heat-lv2' : 'heat-lv3');
+        cell.className = `heat-cell ${lv} ${ds === todayStr ? 'heat-today' : ''}`;
+        if (isFuture) {
+          cell.style.opacity = '0.35';
+          cell.disabled = true;
+          cell.style.cursor = 'default';
+        } else {
+          cell.onclick = () => openBackfillConfirm(ds);
+        }
+        cell.title = `${ds}：${cnt === 0 ? '未打卡' : `已跑 ${cnt} 次`}`;
+        if (cnt >= 2) {
+          const dot = document.createElement('span');
+          dot.className = 'heat-act-dot';
+          cell.appendChild(dot);
+        }
+        col.appendChild(cell);
+      }
+      heatGrid.appendChild(col);
+    }
+
+    // Monthly calendar
+    const y = state.calYear, m = state.calMonth;
+    $('calMonthTitle').textContent = `${y}年${m + 1}月`;
+    const first = new Date(y, m, 1);
+    const startPad = first.getDay() === 0 ? 6 : first.getDay() - 1;
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const calGrid = $('calGrid');
+    calGrid.innerHTML = '';
+    for (let i = 0; i < startPad; i++) calGrid.appendChild(document.createElement('div'));
+    for (let day = 1; day <= daysInMonth; day++) {
+      const d = new Date(y, m, day);
+      const ds = dayKey(d.getTime());
+      const cnt = Number(map[ds] || 0);
+      const isFuture = d.getTime() > todayMs;
+      const isToday = ds === todayStr;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `cal-day ${cnt >= 2 ? 'is-done2' : (cnt === 1 ? 'is-done1' : '')} ${isToday ? 'is-today' : ''}`;
+      if (isFuture) btn.disabled = true;
+      else btn.onclick = () => openBackfillConfirm(ds);
+      btn.innerHTML = `<span style="font-weight:600;line-height:1;">${day}</span><span style="font-size:10.5px;line-height:1;opacity:0.85;">${cnt >= 2 ? '2次★' : (cnt === 1 ? '✓' : (isToday ? '今天' : '·'))}</span>`;
+      calGrid.appendChild(btn);
+    }
+
+    // 3. Weather Preference Analytics
+    $('weatherPrefBadge').textContent = wStats.persona;
+    if (wStats.total > 0) {
+      $('weatherPrefSummary').textContent = `已统计 ${wStats.total} 次带天气打卡记录：你最常在「${wStats.top.bucket}」出门开跑（占 ${wStats.top.pct}%）${wStats.avgTemp !== null ? `，平均开跑气温 ${wStats.avgTemp}°C` : ''}。`;
+      const barColors = ['#0ABAB5', '#81D8D0', '#F97316', '#60A5FA', '#94A3B8'];
+      $('weatherPrefBars').innerHTML = wStats.items.map((it, idx) => `
+        <div class="wpref-row">
+          <div class="wpref-row-head">
+            <span style="font-weight:500;">${it.bucket}</span>
+            <span style="color:var(--muted);font-variant-numeric:tabular-nums;">${it.count} 次（${it.pct}%）</span>
+          </div>
+          <div class="wpref-bar-track">
+            <div class="wpref-bar-fill" style="width:${Math.max(4, it.pct)}%;background:${barColors[idx % barColors.length]};"></div>
+          </div>
+        </div>
+      `).join('');
+      $('weatherPrefTip').textContent = '已自动同步绘制到下方校园跑战报图中。';
+    } else {
+      $('weatherPrefSummary').textContent = '每次点击打卡都会自动记下当时实况天气（或在月历补卡时选填天气），累计后这里会自动生成你的跑步天气偏好画像。';
+      $('weatherPrefBars').innerHTML = '';
+      $('weatherPrefTip').textContent = `当前滑块偏好：${wStats.presetName}（理想温度 ${state.tolerance.idealTemp}°C，降水上限 ${state.tolerance.maxPrecipMm.toFixed(1)}mm/h）。`;
+    }
+
+    // 4. Sync Poster Inputs & Draw Canvas
+    const nameInput = $('posterNameInput');
+    if (document.activeElement !== nameInput) {
+      nameInput.value = state.posterName || (getSelectedLocationDisplay() !== '未选地区' ? `${getSelectedLocationDisplay()} · 校园跑` : '');
+    }
+    const quoteInput = $('posterQuoteInput');
+    if (document.activeElement !== quoteInput) {
+      quoteInput.value = state.posterQuote || POSTER_QUOTES[0];
+    }
+    document.querySelectorAll('.poster-style-btn').forEach((b) => {
+      const active = b.dataset.style === (state.posterStyle || 'minimal');
+      b.classList.toggle('btn-picked', active);
+      b.classList.toggle('btn-secondary', !active);
+    });
+    drawStatsPoster(st, wStats);
   }
 
   // ==================== Event Wiring ====================
@@ -2118,7 +2856,108 @@
       reader.readAsText(file, 'utf-8');
     };
 
-    // 4-Tab Navigation
+    // Stats Tab, Deadline Modals, Poster Controls & Feedback Email Copy
+    $('homeDeadlineActionBtn').onclick = () => {
+      const st = computeDeadlineAndStats();
+      if (st.level === 'doomed') showMourningModal(st);
+      else if (st.level === 'danger' && st.slackRuns < 0) switchTab('prefs');
+      else switchTab('stats');
+    };
+    $('reopenMourningBtn').onclick = () => showMourningModal(computeDeadlineAndStats());
+    $('closeMourningBtn').onclick = () => $('mourningModal').classList.add('hidden');
+    $('mourningModal').onclick = (e) => {
+      if (e.target === $('mourningModal')) $('mourningModal').classList.add('hidden');
+    };
+
+    $('bfSet1Btn').onclick = () => applyBackfillCount(1);
+    $('bfSet2Btn').onclick = () => applyBackfillCount(2);
+    $('bfClearBtn').onclick = () => applyBackfillCount(0);
+    $('bfCancelBtn').onclick = () => closeBackfillModal();
+    $('backfillModal').onclick = (e) => {
+      if (e.target === $('backfillModal')) closeBackfillModal();
+    };
+
+    $('viewHeatBtn').onclick = () => { state.statsView = 'heat'; renderStatsTab(); };
+    $('viewCalBtn').onclick = () => { state.statsView = 'cal'; renderStatsTab(); };
+    $('prevMonthBtn').onclick = () => {
+      state.calMonth--;
+      if (state.calMonth < 0) { state.calMonth = 11; state.calYear--; }
+      renderStatsTab();
+    };
+    $('nextMonthBtn').onclick = () => {
+      state.calMonth++;
+      if (state.calMonth > 11) { state.calMonth = 0; state.calYear++; }
+      renderStatsTab();
+    };
+
+    $('posterNameInput').oninput = (e) => {
+      state.posterName = e.target.value;
+      saveState();
+      drawStatsPoster(computeDeadlineAndStats(), computeWeatherPrefStats());
+    };
+    $('posterQuoteInput').oninput = (e) => {
+      state.posterQuote = e.target.value;
+      saveState();
+      drawStatsPoster(computeDeadlineAndStats(), computeWeatherPrefStats());
+    };
+    let quoteIdx = 0;
+    $('randomQuoteBtn').onclick = () => {
+      quoteIdx = (quoteIdx + 1) % POSTER_QUOTES.length;
+      state.posterQuote = POSTER_QUOTES[quoteIdx];
+      $('posterQuoteInput').value = state.posterQuote;
+      saveState();
+      drawStatsPoster(computeDeadlineAndStats(), computeWeatherPrefStats());
+    };
+    document.querySelectorAll('.poster-style-btn').forEach((btn) => {
+      btn.onclick = () => {
+        state.posterStyle = btn.dataset.style;
+        saveState();
+        renderStatsTab();
+      };
+    });
+    $('downloadPosterBtn').onclick = () => {
+      const canvas = $('posterCanvas');
+      if (!canvas) return;
+      const a = document.createElement('a');
+      a.download = `校园跑战报_${todayKey()}.png`;
+      a.href = canvas.toDataURL('image/png');
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 200);
+    };
+
+    $('copyEmailBtn').onclick = () => {
+      const email = 'yuantingbai86@gmail.com';
+      const done = () => {
+        $('copyEmailBtn').textContent = '已复制';
+        setTimeout(() => { $('copyEmailBtn').textContent = '复制邮箱'; }, 1800);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(email).then(done).catch(() => {
+          const ta = document.createElement('textarea');
+          ta.value = email;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (_) { /* ignore */ }
+          ta.remove();
+          done();
+        });
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = email;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) { /* ignore */ }
+        ta.remove();
+        done();
+      }
+    };
+
+    // 5-Tab Navigation
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.onclick = () => switchTab(btn.dataset.tab);
     });

@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="./icon.svg" />
   <link rel="manifest" href="./manifest.json" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <link rel="stylesheet" href="./styles.css?v=20261226b" />
+  <link rel="stylesheet" href="./styles.css?v=20261228a" />
 </head>
 <body>
   <!-- Flat Sticky Top Bar -->
@@ -84,6 +84,10 @@
           <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span>
           <span id="dailyCheckInBtnText">今日已跑打卡 +1</span>
         </button>
+        <div id="homeDeadlineNotice" class="deadline-strip hidden">
+          <span id="homeDeadlineText"></span>
+          <button id="homeDeadlineActionBtn" class="link-btn" style="font-size:12px;flex-shrink:0;">看统计</button>
+        </div>
       </section>
 
       <!-- Beginner 3-Step Onboarding Guide (Shown when clean/not yet configured) -->
@@ -202,6 +206,161 @@
         <div id="semesterWeeksList" class="week-plan-list hidden"></div>
       </section>
     </main>
+
+    <!-- ==================== TAB: 数据统计 ==================== -->
+    <section id="tab-stats" class="hidden">
+      <!-- 1. Semester Deadline Risk & Slacking Budget -->
+      <div class="section-label">
+        <span>学期进度与死线容错预警</span>
+        <span id="statsStatusBadge" class="status-pill">节奏充裕</span>
+      </div>
+      <div class="panel">
+        <div class="kpi-strip" style="margin-top:0;border-top:none;border-bottom:0.5px solid var(--divider);">
+          <div class="kpi-cell">
+            <div id="statsDoneVal" class="kpi-val is-tiffany">0 / 36</div>
+            <div class="kpi-lbl">本学期进度</div>
+          </div>
+          <div class="kpi-cell">
+            <div id="statsSlackVal" class="kpi-val is-tiffany">-- 天</div>
+            <div id="statsSlackLbl" class="kpi-lbl">还可摸鱼天数</div>
+          </div>
+          <div class="kpi-cell">
+            <div id="statsNeedWeekVal" class="kpi-val">0 次</div>
+            <div class="kpi-lbl">后续每周需跑</div>
+          </div>
+        </div>
+        <div class="panel-pad">
+          <div class="progress-head">
+            <span id="statsProgressDetail" style="font-weight:500;">已完成 0%，还差 36 次</span>
+            <span id="statsCapacityDetail" style="font-size:11.5px;color:var(--muted);">按当前规则最多可再跑 -- 次</span>
+          </div>
+          <div class="progress-track">
+            <div id="statsProgressBar" class="progress-fill" style="width:0%"></div>
+          </div>
+          <div id="statsCrisisBox" class="crisis-box">
+            <div class="crisis-box-main">
+              <span class="ic ic-sm" style="margin-top:1px;flex-shrink:0;"><svg viewBox="0 0 24 24"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></span>
+              <span id="statsCrisisText">设定学期日期与目标次数后自动测算死线余量。</span>
+            </div>
+            <button id="reopenMourningBtn" type="button" class="btn btn-xs hidden" style="background:#111111;color:#ffffff;border-color:#111111;flex-shrink:0;">再看哀悼框</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Semester Check-in Heatmap & Monthly Calendar -->
+      <div class="section-label">
+        <span>本学期打卡足迹</span>
+        <div class="seg-toggle">
+          <button id="viewHeatBtn" type="button" class="seg-btn active">16周热力图</button>
+          <button id="viewCalBtn" type="button" class="seg-btn">月历补卡</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="stats-mini-grid">
+          <div class="stats-mini-cell">
+            <div id="statTotalDays" class="stats-mini-val">0 天</div>
+            <div class="stats-mini-lbl">累计打卡日</div>
+          </div>
+          <div class="stats-mini-cell">
+            <div id="statStreak" class="stats-mini-val is-tiffany">0 天</div>
+            <div class="stats-mini-lbl">当前连击</div>
+          </div>
+          <div class="stats-mini-cell">
+            <div id="statBestStreak" class="stats-mini-val">0 天</div>
+            <div class="stats-mini-lbl">最长连击</div>
+          </div>
+          <div class="stats-mini-cell">
+            <div id="statActivityDays" class="stats-mini-val is-orange">0 天</div>
+            <div class="stats-mini-lbl">多跑/活动日</div>
+          </div>
+        </div>
+
+        <div class="panel-pad">
+          <div id="heatmapPane">
+            <div class="heat-header">
+              <span id="heatHoverTip" style="font-size:11.5px;color:var(--muted);">点击任意历史/今日方块会弹出二级确认窗，防止手滑误改</span>
+              <div class="heat-legend">
+                <span>少</span>
+                <span class="heat-cell heat-lv0 is-legend"></span>
+                <span class="heat-cell heat-lv1 is-legend"></span>
+                <span class="heat-cell heat-lv2 is-legend"></span>
+                <span class="heat-cell heat-lv3 is-legend"></span>
+                <span>多</span>
+              </div>
+            </div>
+            <div class="heat-scroll">
+              <div class="heat-wrap">
+                <div class="heat-weekdays">
+                  <span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span>
+                </div>
+                <div id="heatGrid" class="heat-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="calendarPane" class="hidden">
+            <div class="cal-head">
+              <button id="prevMonthBtn" type="button" class="btn btn-secondary btn-xs">上个月</button>
+              <div id="calMonthTitle" style="font-size:13.5px;font-weight:600;">2026年12月</div>
+              <button id="nextMonthBtn" type="button" class="btn btn-secondary btn-xs">下个月</button>
+            </div>
+            <div class="cal-weekdays">
+              <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+            </div>
+            <div id="calGrid" class="cal-grid"></div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:8px;">
+              轻触历史或今日格子会弹出二级确认窗，确认后才会补录或清空记录。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Favorite Running Weather Analytics -->
+      <div class="section-label">
+        <span>跑步天气偏好统计</span>
+        <span id="weatherPrefBadge" class="status-pill">待积累数据</span>
+      </div>
+      <div class="panel panel-pad">
+        <div id="weatherPrefSummary" style="font-size:12.5px;color:var(--text-sub);margin-bottom:10px;">
+          每次打卡时会自动记录当时的实况天气，累计几次后这里会画出你最爱在什么天气出门开跑。
+        </div>
+        <div id="weatherPrefBars" class="wpref-list"></div>
+        <div id="weatherPrefTip" style="font-size:11.5px;color:var(--muted);margin-top:8px;"></div>
+      </div>
+
+      <!-- 4. Shareable Canvas Progress Poster Generator -->
+      <div class="section-label">
+        <span>一键生成校园跑战报图</span>
+        <button id="downloadPosterBtn" type="button" class="link-btn">
+          <span class="ic ic-sm ic-tiffany"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></span>
+          保存 PNG 战报
+        </button>
+      </div>
+      <div class="panel panel-pad">
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="field">
+            <label>昵称 / 校区落款</label>
+            <input id="posterNameInput" class="input" type="text" placeholder="如：江宁校区 · 夜跑选手" />
+          </div>
+          <div class="field">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <label>战报语录</label>
+              <button id="randomQuoteBtn" type="button" class="link-btn" style="font-size:11.5px;">换一句</button>
+            </div>
+            <input id="posterQuoteInput" class="input" type="text" placeholder="输入一句你的跑步宣言" />
+          </div>
+        </div>
+        <div class="btn-row" style="margin-bottom:12px;align-items:center;">
+          <span style="font-size:12px;color:var(--muted);">配色：</span>
+          <button data-style="minimal" type="button" class="btn btn-xs btn-picked poster-style-btn">微信极简白</button>
+          <button data-style="tiffany" type="button" class="btn btn-xs btn-secondary poster-style-btn">蒂芙尼蓝海报</button>
+          <button data-style="dark" type="button" class="btn btn-xs btn-secondary poster-style-btn">暗夜微光</button>
+        </div>
+        <div class="poster-canvas-wrap">
+          <canvas id="posterCanvas" width="760" height="1080" class="poster-canvas"></canvas>
+        </div>
+      </div>
+    </section>
 
     <!-- ==================== TAB 2: 规则与偏好设置 ==================== -->
     <section id="tab-prefs" class="hidden">
@@ -617,16 +776,71 @@
             </select>
           </div>
         </div>
+
+        <div class="cell-row">
+          <div>
+            <div style="font-size:13px;font-weight:500;">意见反馈</div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
+              使用中遇到问题或有更好的想法，欢迎发邮件反馈：
+              <a href="mailto:yuantingbai86@gmail.com" style="color:var(--primary);text-decoration:none;">yuantingbai86@gmail.com</a>
+            </div>
+          </div>
+          <button id="copyEmailBtn" type="button" class="btn btn-secondary btn-xs" style="flex-shrink:0;">复制邮箱</button>
+        </div>
       </div>
     </section>
   </div>
 
-  <!-- 4-Tab WeChat-Style Flat Bottom Navigation -->
+  <!-- Monochrome Mourning Modal (when mathematically impossible under school rules) -->
+  <div id="mourningModal" class="mourning-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="mourning-box">
+      <div class="mourning-ribbon">沉 痛 哀 悼</div>
+      <div class="mourning-title">🕯️🕯️让我们为这位跑不完了的同学沉痛哀悼🕯️🕯️</div>
+      <div id="mourningSub" class="mourning-sub"></div>
+      <button id="closeMourningBtn" type="button" class="mourning-btn">默默收下 · 下学期再战</button>
+    </div>
+  </div>
+
+  <!-- 2nd-Level Confirmation Modal for History Check-in Backfill -->
+  <div id="backfillModal" class="confirm-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="confirm-box">
+      <div class="confirm-head">
+        <div id="bfTitle" class="confirm-title">历史补卡确认</div>
+        <span id="bfCurrentBadge" class="status-pill">未打卡</span>
+      </div>
+      <div id="bfHint" class="confirm-hint">
+        请确认当天确实已跑完校园跑，避免手滑误点导致进度虚高、以为自己跑完了哦～
+      </div>
+      <div id="bfWeatherWrap" class="field" style="margin-bottom:10px;">
+        <label>当时大概是什么天气？（可选，用于天气偏好统计）</label>
+        <select id="bfWeatherSelect" class="select">
+          <option value="">不记天气（仅补次数）</option>
+          <option value="晴天">晴天 / 晴朗</option>
+          <option value="多云/阴">多云 / 阴天</option>
+          <option value="微雨/雨天">小雨 / 雨中跑</option>
+          <option value="大风">大风天</option>
+          <option value="低温/寒风">低温抗冻</option>
+        </select>
+      </div>
+      <div class="confirm-actions">
+        <button id="bfSet1Btn" type="button" class="btn btn-primary" style="width:100%;">确认补录：当天已跑 1 次</button>
+        <button id="bfSet2Btn" type="button" class="btn btn-picked" style="width:100%;">确认补录：当天已跑 2 次（活动跑）</button>
+        <button id="bfClearBtn" type="button" class="btn btn-danger" style="width:100%;">清空该日打卡记录</button>
+        <button id="bfCancelBtn" type="button" class="btn btn-secondary" style="width:100%;">取消（我只是手滑了）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5-Tab WeChat-Style Flat Bottom Navigation -->
   <nav class="bottom-nav">
     <div class="bottom-nav-inner">
       <button class="nav-btn active" data-tab="plan">
         <span class="ic ic-lg"><svg viewBox="0 0 24 24"><circle cx="15" cy="5" r="2"/><path d="M9 11l3-2 3 2.5 3.5-1"/><path d="M12 9l-2 5.5 4 2-1.5 4.5"/><path d="M10 14.5L6.5 18"/></svg></span>
         <span>跑步安排</span>
+      </button>
+      <button class="nav-btn" data-tab="stats">
+        <span class="ic ic-lg"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="6" y="12" width="3" height="8" rx="0.8"/><rect x="10.5" y="7" width="3" height="13" rx="0.8"/><rect x="15" y="10" width="3" height="10" rx="0.8"/></svg></span>
+        <span>数据统计</span>
       </button>
       <button class="nav-btn" data-tab="prefs">
         <span class="ic ic-lg"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--tabbar-bg)"/><circle cx="15" cy="12" r="2" fill="var(--tabbar-bg)"/><circle cx="10" cy="17" r="2" fill="var(--tabbar-bg)"/></svg></span>
@@ -643,7 +857,7 @@
     </div>
   </nav>
 
-  <script src="./regions.js?v=20261226b"></script>
-  <script src="./app.js?v=20261226b"></script>
+  <script src="./regions.js?v=20261228a"></script>
+  <script src="./app.js?v=20261228a"></script>
 </body>
 </html>
