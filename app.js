@@ -2981,8 +2981,74 @@
     });
   }
 
+  // ==================== Discreet Visitor Counter (UV Deduped) ====================
+  function initVisitorCounter() {
+    const lineEl = $('visitorCounterLine');
+    if (!lineEl) return;
+    const UV_KEY = 'crp_uv_visited_v1';
+    const CACHE_KEY = 'crp_visit_cache_v1';
+
+    const renderCounts = (uv, pv) => {
+      if (!Number.isFinite(uv) || !Number.isFinite(pv) || (uv <= 0 && pv <= 0)) return;
+      lineEl.textContent = `已有 ${uv} 位同学来过这里 · 累计访问 ${pv} 次`;
+    };
+
+    try {
+      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (cached && Number.isFinite(cached.uv) && Number.isFinite(cached.pv)) {
+        renderCounts(cached.uv, cached.pv);
+      }
+    } catch (_) { /* ignore */ }
+
+    if (typeof location === 'undefined' || !/^https?:/.test(location.protocol)) {
+      lineEl.textContent = '访客统计仅在线上访问时生效';
+      return;
+    }
+
+    const canonicalUrl = `${location.origin}${location.pathname}`;
+    let visited = false;
+    try {
+      if (localStorage.getItem(UV_KEY) === '1') visited = true;
+    } catch (_) { /* ignore */ }
+    if (!visited && typeof document.cookie === 'string') {
+      visited = document.cookie.split('; ').some((c) => c === `${UV_KEY}=1`);
+    }
+    const isNewUv = !visited;
+    if (isNewUv) {
+      try { localStorage.setItem(UV_KEY, '1'); } catch (_) { /* ignore */ }
+      try { document.cookie = `${UV_KEY}=1; path=/; max-age=31536000; samesite=lax`; } catch (_) { /* ignore */ }
+    }
+
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 6000) : null;
+    fetch('https://events.vercount.one/api/v2/log', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: canonicalUrl, isNewUv }),
+      signal: ctrl ? ctrl.signal : undefined
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (timer) clearTimeout(timer);
+        const data = json && json.data ? json.data : json;
+        const uv = Number(data && data.site_uv);
+        const pv = Number(data && data.site_pv);
+        if (Number.isFinite(uv) && Number.isFinite(pv) && (uv > 0 || pv > 0)) {
+          renderCounts(uv, pv);
+          try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uv, pv, at: Date.now() })); } catch (_) { /* ignore */ }
+        }
+      })
+      .catch(() => {
+        if (timer) clearTimeout(timer);
+        if (lineEl.textContent.includes('加载中')) {
+          lineEl.textContent = '访客统计暂不可用';
+        }
+      });
+  }
+
   // ==================== Boot ====================
   loadState();
   initUI();
   renderAll();
+  initVisitorCounter();
 })();

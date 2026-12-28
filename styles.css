@@ -1712,4 +1712,13 @@ input[type="range"]::-moz-range-thumb {
   margin-top: 8px;
 }
 
+.author-note-counter {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--divider);
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .hidden { display: none !important; }
