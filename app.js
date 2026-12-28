@@ -2927,7 +2927,7 @@
     };
 
     $('copyEmailBtn').onclick = () => {
-      const email = 'yuantingbai86@gmail.com';
+      const email = 'ki1487@qq.com';
       const done = () => {
         $('copyEmailBtn').textContent = '已复制';
         setTimeout(() => { $('copyEmailBtn').textContent = '复制邮箱'; }, 1800);
