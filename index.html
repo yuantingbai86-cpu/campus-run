@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="./icon.svg" />
   <link rel="manifest" href="./manifest.json" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <link rel="stylesheet" href="./styles.css?v=20261228d" />
+  <link rel="stylesheet" href="./styles.css?v=20270102a" />
 </head>
 <body>
   <!-- Flat Sticky Top Bar -->
@@ -64,7 +64,7 @@
         </div>
         <div class="kpi-cell">
           <div id="kpiEligible" class="kpi-val">0 / 0</div>
-          <div class="kpi-lbl">可跑 / 空闲窗口</div>
+          <div class="kpi-lbl">空闲窗口</div>
         </div>
       </div>
 
@@ -140,7 +140,7 @@
           <span class="ic ic-sm"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span>
           <span id="weatherRefreshBannerText">每日天气提醒：建议每天刷新一次预报，确保降水与气温准确</span>
         </div>
-        <button id="quickRefreshWeatherBtn" class="btn btn-primary btn-xs">刷新今日天气</button>
+        <button id="quickRefreshWeatherBtn" class="btn btn-primary btn-xs">刷新天气</button>
       </div>
 
       <!-- Rush / Weather Alert -->
@@ -174,7 +174,7 @@
 
       <!-- 3. All Free-Slot Diagnostics -->
       <div class="section-label">
-        <span id="diagTitle">全部空闲窗口诊断</span>
+        <span id="diagTitle">空闲窗口诊断</span>
         <button id="toggleDiagBtn" class="link-btn">
           <span id="diagChevron">收起</span>
         </button>
@@ -185,7 +185,7 @@
 
       <!-- 4. Full-Semester Macro Schedule Overview -->
       <div class="section-label">
-        <span id="semesterTitle">本学期大致排期总览</span>
+        <span id="semesterTitle">本学期大致排期</span>
         <button id="toggleSemesterBtn" class="link-btn">
           <span id="semesterChevron">展开</span>
         </button>
@@ -193,14 +193,11 @@
       <section class="panel">
         <div class="panel-pad">
           <div class="progress-head">
-            <span id="semesterSummaryText" style="font-weight:500;">本学期共需 36 次，已完成 0 次</span>
+            <span id="semesterSummaryText" style="font-weight:500;">本学期共 36 次，已完成 0 次</span>
             <button id="quickCheckInBtn" class="btn btn-secondary btn-xs">打卡 +1</button>
           </div>
           <div class="progress-track">
             <div id="semesterProgressFill" class="progress-fill" style="width:0%"></div>
-          </div>
-          <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">
-            结合整学期课表忙碌度与排除日期先生成每周大致跑步日，临近当周再按实时天气细排具体时段。
           </div>
         </div>
         <div id="semesterWeeksList" class="week-plan-list hidden"></div>
@@ -210,9 +207,9 @@
     <!-- ==================== TAB: 数据统计 ==================== -->
     <section id="tab-stats" class="hidden">
       <!-- 1. Semester Deadline Risk & Slacking Budget -->
-      <div class="section-label">
-        <span>学期进度与死线容错预警</span>
-        <span id="statsStatusBadge" class="status-pill">节奏充裕</span>
+      <div id="statsDeadlineHeader" class="section-label hidden">
+        <span></span>
+        <span id="statsStatusBadge" class="status-pill"></span>
       </div>
       <div class="panel">
         <div class="kpi-strip" style="margin-top:0;border-top:none;border-bottom:0.5px solid var(--divider);">
@@ -231,7 +228,7 @@
         </div>
         <div class="panel-pad">
           <div class="progress-head">
-            <span id="statsProgressDetail" style="font-weight:500;">已完成 0%，还差 36 次</span>
+            <span id="statsProgressDetail" style="font-weight:500;white-space:pre-line;">已完成 0%，还差 36 次</span>
             <span id="statsCapacityDetail" style="font-size:11.5px;color:var(--muted);">按当前规则最多可再跑 -- 次</span>
           </div>
           <div class="progress-track">
@@ -277,8 +274,7 @@
 
         <div class="panel-pad">
           <div id="heatmapPane">
-            <div class="heat-header">
-              <span id="heatHoverTip" style="font-size:11.5px;color:var(--muted);">点击任意历史/今日方块会弹出二级确认窗，防止手滑误改</span>
+            <div class="heat-header" style="justify-content:flex-end;">
               <div class="heat-legend">
                 <span>少</span>
                 <span class="heat-cell heat-lv0 is-legend"></span>
@@ -308,9 +304,6 @@
               <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
             </div>
             <div id="calGrid" class="cal-grid"></div>
-            <div style="font-size:11.5px;color:var(--muted);margin-top:8px;">
-              轻触历史或今日格子会弹出二级确认窗，确认后才会补录或清空记录。
-            </div>
           </div>
         </div>
       </div>
@@ -322,10 +315,10 @@
       </div>
       <div class="panel panel-pad">
         <div id="weatherPrefSummary" style="font-size:12.5px;color:var(--text-sub);margin-bottom:10px;">
-          每次打卡时会自动记录当时的实况天气，累计几次后这里会画出你最爱在什么天气出门开跑。
+          每次点击打卡都会自动记下天气（或在月历补卡时选填天气），生成你的跑步天气偏好。
         </div>
         <div id="weatherPrefBars" class="wpref-list"></div>
-        <div id="weatherPrefTip" style="font-size:11.5px;color:var(--muted);margin-top:8px;"></div>
+        <div id="weatherPrefTip" class="hidden" style="font-size:11.5px;color:var(--muted);margin-top:8px;"></div>
       </div>
 
       <!-- 4. Shareable Canvas Progress Poster Generator -->
@@ -390,7 +383,6 @@
         <div class="cell-row">
           <div>
             <div style="font-size:13px;font-weight:500;">自动按学期剩余进度分配本周次数</div>
-            <div id="autoWeekHint" style="font-size:11.5px;color:var(--muted);margin-top:2px;">关闭后可手动指定本周要跑几次</div>
           </div>
           <input id="chkAutoWeekCount" type="checkbox" class="wx-switch" checked />
         </div>
@@ -409,7 +401,7 @@
         <button id="toggleWeekendQuickBtn" class="link-btn">关闭周末</button>
       </div>
       <div class="panel panel-pad">
-        <p class="panel-sub">点亮表示可安排跑步的星期，灰掉则整学期排期和本周推荐都会自动跳过：</p>
+        <p class="panel-sub">仅安排点亮的星期跑步</p>
         <div id="weekdayGrid" class="weekday-grid"></div>
 
         <div style="margin-top:14px;padding-top:12px;border-top:0.5px solid var(--divider);">
@@ -518,7 +510,6 @@
         <div class="cell-row">
           <div>
             <div style="font-size:13px;font-weight:500;">强制拦截高危天气（雷暴 / 冰雹 / 暴雨 / 暴雪）</div>
-            <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">关闭后仍会在安排中提示安全风险</div>
           </div>
           <input id="chkSevere" type="checkbox" class="wx-switch" />
         </div>
@@ -604,7 +595,7 @@
       <div class="section-label"><span>一次性导入整学期课表</span></div>
       <div class="panel panel-pad">
         <p class="panel-sub">
-          支持 WakeUp 课程表 / 小爱课程表及手机系统日历导出的整学期 .ics（自动展开每周重复课）或 .csv，所有数据仅保存在本地浏览器。
+          支持整学期课表 .ics（自动展开每周重复课）或 .csv，所有数据仅保存在本地浏览器。
         </p>
         <div class="btn-row">
           <label class="btn btn-primary">
@@ -667,7 +658,7 @@
     <!-- ==================== TAB 4: 天气设置 ==================== -->
     <section id="tab-settings" class="hidden">
       <!-- Province -> City -> District Cascading Picker (All 34 Provinces, No Preset/GPS) -->
-      <div class="section-label"><span>选择所在地区（选完自动获取天气）</span></div>
+      <div class="section-label"><span>选择所在地区</span></div>
       <div class="panel panel-pad">
         <div class="form-grid">
           <div class="field">
@@ -683,12 +674,12 @@
             <select id="selDistrict" class="select"></select>
           </div>
           <div class="field">
-            <label>或手填区县/乡镇（可选，免 Key 搜索）</label>
+            <label>或手填区县/乡镇</label>
             <input id="customDistrictInput" class="input" placeholder="如列表中没有，输入后点下方刷新" />
           </div>
         </div>
         <div id="regionReadout" style="font-size:12px;color:var(--muted);margin-top:10px;">
-          尚未选择地区，选完省份与区县后将自动免费获取天气
+          尚未选择地区
         </div>
         <div class="btn-row" style="margin-top:12px;align-items:center;">
           <button id="refreshWeatherBtn" class="btn btn-primary">刷新 3 天逐小时天气</button>
@@ -698,13 +689,13 @@
           </select>
           <button id="clearCacheBtn" class="btn btn-secondary">清缓存</button>
         </div>
-        <div id="weatherStatus" class="notice notice-ok" style="margin-top:12px;margin-bottom:0;"></div>
+        <div id="weatherStatus" class="notice notice-ok hidden" style="margin-top:12px;margin-bottom:0;"></div>
         <div id="liveErrorBox" class="notice notice-danger hidden" style="margin-top:10px;margin-bottom:0;"></div>
       </div>
 
       <!-- Optional Collapsible QWeather Fallback -->
       <div class="section-label">
-        <span>备用天气源（默认 Open-Meteo 免 Key）</span>
+        <span>备用天气源</span>
         <button id="toggleQWeatherBtn" class="link-btn">展开和风配置</button>
       </div>
       <div id="qweatherPanel" class="panel panel-pad hidden">
@@ -733,7 +724,7 @@
       </div>
 
       <!-- Local Data Backup & Restore -->
-      <div class="section-label"><span>本地数据备份（防清缓存 / 换设备）</span></div>
+      <div class="section-label"><span>本地数据备份</span></div>
       <div class="panel panel-pad">
         <p class="panel-sub">
           你的课表、偏好滑块和打卡进度均自动保存在本地浏览器。建议每学期导入课表后导出 1 份备份文件保存。
@@ -753,7 +744,6 @@
         <div class="cell-row">
           <div>
             <div style="font-size:13px;font-weight:500;">显示新手入门教程</div>
-            <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">在「跑步安排」顶部展示 3 步上手引导</div>
           </div>
           <button id="showGuideAgainBtn" class="btn btn-secondary btn-xs">查看教程</button>
         </div>
@@ -761,7 +751,7 @@
         <div class="cell-row">
           <div>
             <div style="font-size:13px;font-weight:500;">预览模式</div>
-            <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">打开后载入示例 16 周课表与模拟天气用于演示；关闭后恢复你的真实数据</div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">打开后，载入示例 16 周课表与模拟天气用于演示预览。</div>
           </div>
           <input id="chkPreviewMode" type="checkbox" class="wx-switch" />
         </div>
@@ -866,7 +856,7 @@
     </div>
   </nav>
 
-  <script src="./regions.js?v=20261228d"></script>
-  <script src="./app.js?v=20261228d"></script>
+  <script src="./regions.js?v=20270102a"></script>
+  <script src="./app.js?v=20270102a"></script>
 </body>
 </html>

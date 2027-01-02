@@ -484,7 +484,7 @@
     if (!prov) {
       cityWrap.classList.add('hidden');
       distWrap.classList.add('hidden');
-      $('regionReadout').textContent = '尚未选择地区，请先在上方选择省份与区县';
+      $('regionReadout').textContent = '尚未选择地区';
       return;
     }
 
@@ -1286,7 +1286,7 @@
     const todayDoneFull = getDayDoneCount(today) >= getDaySchoolMax(today);
     if (!candidates.length) {
       rushAlert = skippedByDatePref > 0
-        ? '未来预报期内的日期被你的「周末/特定排除日」或课表占满，可在「规则偏好」中调整日期限制。'
+        ? '未来预报期内的日期被你的「周末/特定排除日」或课表占满，可在「规则偏好」中调整。'
         : '当前课表在预报期内没有满足单次耗时的未过期空闲时间，可在「规则偏好」调小耗时或缓冲。';
     } else if (!eligible.length) {
       rushAlert = todayDoneFull
@@ -1540,20 +1540,18 @@
     state.lastMacro = macro;
     state.lastPlan = plan;
 
-    $('autoWeekHint').textContent = state.autoWeekCount
-      ? `当前已按学期剩余 ${macro.remainingRuns} 次自动分配：本周建议 ${plan.effectiveTarget} 次`
-      : '当前为手动模式，下方滑块决定本周计划次数';
-
     // Topbar & Status
     const curDays = Number(state.forecastDays) === 7 ? 7 : 3;
     $('topbarCity').textContent = getSelectedLocationDisplay();
     $('forecastDaysSelect').value = String(curDays);
     $('refreshWeatherBtn').textContent = `刷新 ${curDays} 天逐小时天气`;
-    $('weatherStatus').textContent = state.previewMode
+    const weatherStatusText = state.previewMode
       ? `当前为「预览模式」：${SCENARIOS[state.scenarioIdx]}（72 小时模拟天气）`
       : (state.liveWeather.length
           ? `已接入：${state.liveWeatherLabel}（${getFullLocationDisplay()}，${state.liveWeather.length} 小时预报）`
-          : '选完省 / 市 / 区后会自动免费获取未来 3 天逐小时天气，无需注册与 Key。');
+          : '');
+    $('weatherStatus').textContent = weatherStatusText;
+    $('weatherStatus').classList.toggle('hidden', !weatherStatusText);
 
     $('kpiSemester').textContent = `${state.semesterCompletedRuns} / ${state.semesterTotalRuns}`;
     $('kpiWeekTarget').textContent = `${plan.effectiveTarget} 次`;
@@ -1582,22 +1580,22 @@
     $('weatherRefreshBanner').classList.toggle('hidden', !needDailyRefresh);
     if (needDailyRefresh) {
       $('weatherRefreshBannerText').textContent = state.lastWeatherRefreshDate
-        ? `每日天气提醒：上次更新于 ${state.lastWeatherRefreshDate.slice(5)}，建议今天刷新一次保证准确`
+        ? `天气提醒：上次更新于 ${state.lastWeatherRefreshDate.slice(5)}，建议刷新`
         : '每日天气提醒：建议每天刷新一次天气预报，确保降水与气温准确';
     }
     const refreshDayLabel = state.lastWeatherRefreshDate === today
       ? '今日'
       : (state.lastWeatherRefreshDate ? state.lastWeatherRefreshDate.slice(5) : '');
     $('weatherUpdateMeta').textContent = (!state.previewMode && state.lastWeatherRefreshAt && refreshDayLabel)
-      ? `· ${refreshDayLabel} ${fmtTime(state.lastWeatherRefreshAt)} 更新`
+      ? `（${refreshDayLabel} ${fmtTime(state.lastWeatherRefreshAt)} 更新）`
       : '';
 
     // Semester Progress Card
     const pct = Math.min(100, Math.round((state.semesterCompletedRuns / Math.max(1, state.semesterTotalRuns)) * 100));
-    $('semesterSummaryText').textContent = `本学期共 ${state.semesterTotalRuns} 次 · 已完成 ${state.semesterCompletedRuns} 次（剩余 ${macro.remainingRuns} 次）`;
+    $('semesterSummaryText').textContent = `本学期共 ${state.semesterTotalRuns} 次，已完成 ${state.semesterCompletedRuns} 次（剩余 ${macro.remainingRuns} 次）`;
     $('semesterProgressFill').style.width = `${pct}%`;
     const activeWeeksCount = macro.weeks.filter((w) => !w.isPast).length;
-    $('semesterTitle').textContent = `本学期大致排期总览（剩余 ${activeWeeksCount} 周）`;
+    $('semesterTitle').textContent = `本学期大致排期（剩余 ${activeWeeksCount} 周）`;
     $('semesterWeeksList').innerHTML = macro.weeks.filter((w) => !w.isPast).map((wk) => `
       <div class="week-row ${wk.isCurrent ? 'is-current' : ''}">
         <div>
@@ -1653,7 +1651,7 @@
     } else if (!plan.selected.length) {
       $('recCards').innerHTML = todayFinished
         ? `<div class="panel-pad" style="text-align:center;color:var(--primary-dark);font-size:12.5px;font-weight:500;">今日已达每日跑步上限，其余预报日暂无更多待跑安排，好好休息吧！</div>`
-        : `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:12.5px;">暂无符合当前滑块阈值的未过期窗口，可前往「规则偏好」调宽天气滑块或放开日期限制。</div>`;
+        : `<div class="panel-pad" style="text-align:center;color:var(--muted);font-size:12.5px;">暂无窗口，可前往「规则偏好」调整天气滑块或日期限制。</div>`;
     } else {
       $('recCards').innerHTML = plan.selected.map((s, idx) => `
         <article class="rec-item">
@@ -1714,8 +1712,8 @@
 
     // Diagnostics List (Tiffany Blue picked button!)
     $('diagTitle').textContent = activeWeather.length
-      ? `全部空闲窗口诊断（共 ${plan.candidates.length} 个 · 可自选）`
-      : '全部空闲窗口诊断';
+      ? `空闲窗口诊断（共 ${plan.candidates.length} 个 ）`
+      : '空闲窗口诊断';
     $('diagList').innerHTML = !activeWeather.length
       ? `<div class="panel-pad" style="font-size:12.5px;color:var(--muted);">获取天气并导入课表后，这里会展示每个空闲窗口的评分与拦截原因。</div>`
       : (plan.candidates.length
@@ -2200,10 +2198,6 @@
     ctx.textAlign = 'center';
     ctx.fillText(q, W / 2, 964);
 
-    // Footer
-    ctx.fillStyle = pal.headerSub;
-    ctx.font = '18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText('校园跑智能规划助手 · 科学规划每一次奔跑', W / 2, H - 28);
     ctx.textAlign = 'left';
   }
 
@@ -2218,9 +2212,10 @@
     $('statsProgressBar').style.width = `${pct}%`;
     $('statsProgressDetail').textContent = st.remainingRuns === 0
       ? '已完成 100%，本学期校园跑圆满收官！'
-      : `已完成 ${pct}%，还差 ${st.remainingRuns} 次（剩 ${st.daysLeft} 天）`;
+      : `已完成 ${pct}%，还差 ${st.remainingRuns} 次\n（剩 ${st.daysLeft} 天）`;
     $('statsCapacityDetail').textContent = `按当前规则最多可再跑 ${st.maxPlanCapacity} 次`;
 
+    const deadlineHeader = $('statsDeadlineHeader');
     const badge = $('statsStatusBadge');
     const box = $('statsCrisisBox');
     const txt = $('statsCrisisText');
@@ -2235,6 +2230,7 @@
 
     if (st.level === 'done') {
       state.mourningShown = false;
+      deadlineHeader.classList.remove('hidden');
       badge.textContent = '已全部达标';
       badge.style.cssText = 'background:var(--primary-soft);color:var(--primary-dark);';
       box.style.cssText = 'background:var(--primary-soft);border-color:var(--primary-border);color:var(--text);';
@@ -2244,6 +2240,7 @@
       txt.textContent = `恭喜！你已经完成本学期全部 ${st.totalRuns} 次校园跑，接下来可以彻底放松或随心情自由开跑～`;
       homeStrip.classList.add('hidden');
     } else if (st.level === 'doomed') {
+      deadlineHeader.classList.remove('hidden');
       badge.textContent = '沉痛哀悼 🕯️';
       badge.style.cssText = 'background:#111111;color:#ffffff;';
       box.style.cssText = 'background:#f4f4f4;border-color:#111111;color:#111111;border-width:1.5px;';
@@ -2260,16 +2257,17 @@
       }
     } else if (st.level === 'safe') {
       state.mourningShown = false;
-      badge.textContent = '节奏充裕';
-      badge.style.cssText = 'background:var(--primary-soft);color:var(--primary-dark);';
+      deadlineHeader.classList.add('hidden');
+      badge.textContent = '';
       box.style.cssText = 'background:var(--primary-soft);border-color:var(--primary-border);color:var(--text);';
       slackEl.textContent = `${st.slackDays} 天`;
       slackEl.style.color = 'var(--primary)';
       slackLbl.textContent = '还可摸鱼天数';
-      txt.textContent = `当前进度很稳！按你现在的规则，还有 ${st.slackDays} 天的安全余量，碰到下雨或满课日放心跳过。`;
+      txt.textContent = `当前进度很稳！按你现在的规则，还有 ${st.slackDays} 天的安全余量`;
       homeStrip.classList.add('hidden');
     } else if (st.level === 'warn') {
       state.mourningShown = false;
+      deadlineHeader.classList.remove('hidden');
       badge.textContent = '建议提速';
       badge.style.cssText = 'background:rgba(249,115,22,0.14);color:#C2410C;';
       box.style.cssText = 'background:rgba(249,115,22,0.09);border-color:rgba(249,115,22,0.35);color:var(--text);';
@@ -2282,6 +2280,7 @@
       homeBtn.textContent = '看统计';
     } else {
       state.mourningShown = false;
+      deadlineHeader.classList.remove('hidden');
       badge.textContent = '死线警报';
       badge.style.cssText = 'background:var(--danger-bg);color:var(--danger-text);';
       box.style.cssText = 'background:var(--danger-bg);border-color:var(--danger-border);color:var(--danger-text);';
@@ -2391,11 +2390,13 @@
           </div>
         </div>
       `).join('');
-      $('weatherPrefTip').textContent = '已自动同步绘制到下方校园跑战报图中。';
+      $('weatherPrefTip').textContent = '';
+      $('weatherPrefTip').classList.add('hidden');
     } else {
-      $('weatherPrefSummary').textContent = '每次点击打卡都会自动记下当时实况天气（或在月历补卡时选填天气），累计后这里会自动生成你的跑步天气偏好画像。';
+      $('weatherPrefSummary').textContent = '每次点击打卡都会自动记下天气（或在月历补卡时选填天气），生成你的跑步天气偏好。';
       $('weatherPrefBars').innerHTML = '';
       $('weatherPrefTip').textContent = `当前滑块偏好：${wStats.presetName}（理想温度 ${state.tolerance.idealTemp}°C，降水上限 ${state.tolerance.maxPrecipMm.toFixed(1)}mm/h）。`;
+      $('weatherPrefTip').classList.remove('hidden');
     }
 
     // 4. Sync Poster Inputs & Draw Canvas
@@ -2503,6 +2504,7 @@
         renderAll();
         if (!silent) {
           $('weatherStatus').textContent = `已更新：${res.label}（${getFullLocationDisplay()}，${res.weather.length} 小时）`;
+          $('weatherStatus').classList.remove('hidden');
         }
       } catch (err) {
         errBox.textContent = err.message || '获取天气失败，请检查网络连接后重试';
@@ -2510,7 +2512,7 @@
       } finally {
         const curDays = Number(state.forecastDays) === 7 ? 7 : 3;
         $('refreshWeatherBtn').textContent = `刷新 ${curDays} 天逐小时天气`;
-        if (quickBtn) quickBtn.textContent = '刷新今日天气';
+        if (quickBtn) quickBtn.textContent = '刷新天气';
       }
     };
 
